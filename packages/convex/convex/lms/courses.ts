@@ -18,9 +18,14 @@ import {
   QueryCtx,
 } from "../_generated/server";
 import { internal } from "../_generated/api";
-import { v } from "convex/values";
+import { ConvexError, v } from "convex/values";
 import { Id } from "../_generated/dataModel";
-import { AuthError, requireAuth, requireRole } from "../model/auth";
+import {
+  AuthError,
+  requireAuth,
+  requireRole,
+  requireServerSecret,
+} from "../model/auth";
 import { parseScormManifest } from "./manifest";
 
 // The five topic slugs — closed taxonomy, frozen by the T-04 schema contract
@@ -196,25 +201,28 @@ export const getCourseForCheckout = internalQuery({
   },
 });
 
-// Admin-only: set the pricing surface on a course (Sprint 2 P1.4).
+// Admin-only: set the pricing surface on a course (Sprint 2 P1.4). Called only
+// by the backoffice server action, which sends the server secret and the
+// account id taken from the signed session.
 // priceUsd must be a positive number whenever isPurchasable is true — a
 // purchasable course with no/zero price would open a $0 checkout. When
 // isPurchasable is false the price is still stored (so toggling back on
 // preserves it) but not validated as positive.
 export const updateCoursePricing = mutation({
   args: {
+    serverSecret: v.string(),
     userId: v.id("adminUsers"),
     id: v.id("lmsCourses"),
     priceUsd: v.number(),
     isPurchasable: v.boolean(),
   },
   handler: async (ctx, args) => {
-    await requireAuth(ctx, args.userId);
+    await requireServerSecret(args.serverSecret);
     await requireRole(ctx, args.userId, "admin");
 
     const course = await ctx.db.get(args.id);
     if (!course || course.deletedAt) {
-      throw new Error("Curso no encontrado");
+      throw new ConvexError({ code: "COURSE_NOT_FOUND" });
     }
     if (args.isPurchasable && !(args.priceUsd > 0)) {
       throw new Error(

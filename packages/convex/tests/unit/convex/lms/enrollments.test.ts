@@ -21,7 +21,7 @@ import {
 import { AuthError } from "../../../../convex/model/auth";
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
-const issueHandler = (issueEnrollment as any)._handler as (
+const rawIssueHandler = (issueEnrollment as any)._handler as (
   ctx: unknown,
   args: unknown
 ) => Promise<{
@@ -29,6 +29,13 @@ const issueHandler = (issueEnrollment as any)._handler as (
   customer: { _id: string; email: string };
   alreadyEnrolled: boolean;
 }>;
+// Every case here runs as the server action does: with the secret. The access
+// rules are covered in ../panelActions.test.ts.
+const issueHandler = (ctx: unknown, args: Record<string, unknown>) =>
+  rawIssueHandler(ctx, {
+    serverSecret: process.env.SERVER_ACTION_SECRET,
+    ...args,
+  });
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 const getMyHandler = (getMyEnrollment as any)._handler as (
@@ -218,7 +225,7 @@ describe("issueEnrollment", () => {
     expect(db.insert).not.toHaveBeenCalled();
   });
 
-  it("throws AuthError when the learner email is not a known customer", async () => {
+  it("throws LEARNER_NOT_FOUND when the learner email is not a known customer", async () => {
     const { ctx } = buildCtx({
       admin: ADMIN,
       course: COURSE,
@@ -230,10 +237,13 @@ describe("issueEnrollment", () => {
         courseId: COURSE._id,
         learnerEmail: "unknown@example.com",
       })
-    ).rejects.toBeInstanceOf(AuthError);
+    ).rejects.toMatchObject({
+      name: "ConvexError",
+      data: { code: "LEARNER_NOT_FOUND" },
+    });
   });
 
-  it("throws AuthError when the course is missing", async () => {
+  it("throws COURSE_NOT_FOUND when the course is missing", async () => {
     const { ctx } = buildCtx({
       admin: ADMIN,
       course: null,
@@ -245,7 +255,10 @@ describe("issueEnrollment", () => {
         courseId: "course-missing",
         learnerEmail: "learner@example.com",
       })
-    ).rejects.toBeInstanceOf(AuthError);
+    ).rejects.toMatchObject({
+      name: "ConvexError",
+      data: { code: "COURSE_NOT_FOUND" },
+    });
   });
 
   it("throws AuthError when the caller is unauthenticated", async () => {
@@ -275,7 +288,10 @@ describe("issueEnrollment", () => {
         courseId: COURSE._id,
         learnerEmail: "learner@example.com",
       })
-    ).rejects.toBeInstanceOf(AuthError);
+    ).rejects.toMatchObject({
+      name: "ConvexError",
+      data: { code: "LEARNER_NOT_FOUND" },
+    });
   });
 });
 

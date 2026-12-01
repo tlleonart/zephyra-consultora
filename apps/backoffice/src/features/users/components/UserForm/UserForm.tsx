@@ -2,14 +2,13 @@
 
 import { useState, FormEvent } from 'react';
 import { useRouter } from 'next/navigation';
-import { useMutation } from 'convex/react';
-import { api } from '@zephyra/convex/_generated/api';
-import { Id } from '@zephyra/convex/_generated/dataModel';
+import type { Id } from '@zephyra/convex/_generated/dataModel';
 import { Input } from '@zephyra/ui';
 import { Select } from '@zephyra/ui';
 import { Button } from '@zephyra/ui';
 import { Card, CardHeader, CardContent, CardFooter } from '@zephyra/ui';
 import { useToast } from '@zephyra/ui/providers/ToastProvider';
+import { createAdminUser, updateAdminUser } from '../../actions/users';
 import styles from './UserForm.module.css';
 
 interface UserFormProps {
@@ -27,9 +26,6 @@ interface UserFormProps {
 export const UserForm = ({ mode, currentUserId, initialData }: UserFormProps) => {
   const router = useRouter();
   const { success, error } = useToast();
-
-  const createUser = useMutation(api.adminUsers.create);
-  const updateUser = useMutation(api.adminUsers.update);
 
   const [name, setName] = useState(initialData?.name || '');
   const [email, setEmail] = useState(initialData?.email || '');
@@ -65,29 +61,29 @@ export const UserForm = ({ mode, currentUserId, initialData }: UserFormProps) =>
     setLoading(true);
     try {
       if (mode === 'create') {
-        await createUser({
-          userId: currentUserId,
-          email,
-          name,
-          password,
-          role,
-        });
+        const result = await createAdminUser({ email, name, password, role });
+        if (!result.success) {
+          error(result.error);
+          return;
+        }
         success('Administrador creado correctamente');
       } else if (initialData) {
-        await updateUser({
-          userId: currentUserId,
-          targetId: initialData._id,
+        const result = await updateAdminUser(initialData._id, {
           email,
           name,
           password: password || undefined,
           role: isSelf ? undefined : role,
           isActive: isSelf ? undefined : isActive,
         });
+        if (!result.success) {
+          error(result.error);
+          return;
+        }
         success('Administrador actualizado correctamente');
       }
       router.push('/admin/users');
-    } catch (err) {
-      error(err instanceof Error ? err.message : 'Error al guardar');
+    } catch {
+      error('Error al guardar');
     } finally {
       setLoading(false);
     }
