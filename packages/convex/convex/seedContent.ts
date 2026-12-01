@@ -8,11 +8,6 @@ import { Id } from "./_generated/dataModel";
 
 const TEAM_MEMBERS = [
   {
-    name: "Martina Fay",
-    role: "Cofundadora",
-    specialty: "Economista / Magister en Administración Pública (MPA)",
-  },
-  {
     name: "Natalia Bertinelli",
     role: "Cofundadora",
     specialty: "Lic. Administración de Empresas / Analista Ambiental",
@@ -439,7 +434,7 @@ export const seedAll = mutation({
     }
 
     // 6. Seed Blog Posts (using first team member as author)
-    const authorId = teamMemberIds[0]; // Martina Fay as default author
+    const authorId = teamMemberIds[0]; // Natalia Bertinelli as default author
     for (const post of BLOG_POSTS) {
       await ctx.db.insert("blogPosts", {
         title: post.title,
