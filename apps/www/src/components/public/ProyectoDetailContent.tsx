@@ -5,6 +5,7 @@ import { useQuery } from 'convex/react';
 import Link from 'next/link';
 import Image from 'next/image';
 import { api } from '@zephyra/convex/_generated/api';
+import { RichText } from '@/components/public/RichText';
 import { Skeleton } from '@zephyra/ui';
 import { getProjectImage } from '@/lib/staticImages';
 import styles from '@/app/(public)/proyectos/[slug]/ProyectoDetail.module.css';
@@ -79,10 +80,7 @@ export function ProyectoDetailContent() {
             <p>{project.excerpt}</p>
           </div>
 
-          <div
-            className={styles.description}
-            dangerouslySetInnerHTML={{ __html: project.description }}
-          />
+          <RichText className={styles.description} html={project.description} />
 
           {/* Achievements */}
           {project.achievements.length > 0 && (

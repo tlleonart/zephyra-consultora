@@ -2,9 +2,10 @@
 import { defineConfig } from "vitest/config";
 import path from "node:path";
 
-// Mirrors apps/academia's config, minus the JSX runtime override: this app has
-// no email components to render in a suite, so the default esbuild JSX handling
-// is untouched. `environment: "node"` for the same reason as the sibling apps —
+// Mirrors apps/academia's config, including the JSX runtime override: tsconfig
+// says `jsx: preserve`, and esbuild's classic default needs `React` in scope,
+// which the components rendered in the suites and @zephyra/ui do not import.
+// `environment: "node"` for the same reason as the sibling apps —
 // jsdom is deliberately NOT a dependency of this workspace, so the
 // `// @vitest-environment jsdom` pragma would fail at collection.
 //
@@ -17,6 +18,9 @@ export default defineConfig({
     alias: {
       "@": path.resolve(__dirname, "./src"),
     },
+  },
+  esbuild: {
+    jsx: "automatic",
   },
   test: {
     include: ["tests/unit/**/*.test.ts", "tests/unit/**/*.test.tsx"],
