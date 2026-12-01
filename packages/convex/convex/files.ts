@@ -1,4 +1,4 @@
-import { mutation, query } from "./_generated/server";
+import { internalMutation, mutation, query } from "./_generated/server";
 import { v } from "convex/values";
 
 /**
@@ -24,7 +24,7 @@ export const getUrl = query({
 /**
  * Delete a file from storage
  */
-export const deleteFile = mutation({
+export const deleteFile = internalMutation({
   args: { storageId: v.id("_storage") },
   handler: async (ctx, args) => {
     await ctx.storage.delete(args.storageId);

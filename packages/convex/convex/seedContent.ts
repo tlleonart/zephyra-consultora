@@ -1,4 +1,4 @@
-import { mutation } from "./_generated/server";
+import { internalMutation } from "./_generated/server";
 import { v } from "convex/values";
 import { Id } from "./_generated/dataModel";
 
@@ -311,7 +311,7 @@ const BLOG_POSTS = [
 // SEED MUTATION
 // ============================================
 
-export const seedAll = mutation({
+export const seedAll = internalMutation({
   args: {},
   handler: async (ctx) => {
     // Check if already seeded
@@ -459,7 +459,7 @@ export const seedAll = mutation({
 });
 
 // Optional: Clear all content (for development)
-export const clearAll = mutation({
+export const clearAll = internalMutation({
   args: {
     confirmPhrase: v.string(),
   },
