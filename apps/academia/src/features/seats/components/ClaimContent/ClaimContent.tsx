@@ -17,7 +17,7 @@ interface ClaimContentProps {
 type Phase =
   | { kind: 'form' }
   | { kind: 'claiming' }
-  | { kind: 'error'; message: string }
+  | { kind: 'error'; message: string; offerSignIn?: boolean }
   | { kind: 'done'; alreadyClaimed: boolean; courseSlug?: string };
 
 /**
@@ -27,7 +27,7 @@ type Phase =
  * The action signs the org_learner session on success, so the player gate
  * (getMyEnrollment) passes on redirect. Replay (alreadyClaimed) lands on the
  * same player. Over-claim / burned token / dedup surface the server's
- * Spanish message inline.
+ * Spanish message inline. A rejected replay also links the usual sign-in.
  *
  * WCAG: labelled email input, the claim result is aria-live, the CTA is a real
  * button, errors use role=alert.
@@ -57,7 +57,11 @@ export function ClaimContent({
       employeeEmail: email.trim(),
     });
     if (!result.success) {
-      setPhase({ kind: 'error', message: result.error ?? 'No pudimos activar tu acceso.' });
+      setPhase({
+        kind: 'error',
+        message: result.error ?? 'No pudimos activar tu acceso.',
+        offerSignIn: result.offerSignIn,
+      });
       return;
     }
     setPhase({
@@ -129,6 +133,11 @@ export function ClaimContent({
       >
         {phase.kind === 'claiming' ? 'Activando…' : 'Activar mi acceso'}
       </button>
+      {phase.kind === 'error' && phase.offerSignIn ? (
+        <Link href="/cursos/auth/signin" className={styles.footerLink}>
+          Ingresar con mi email
+        </Link>
+      ) : null}
       <Link href="/cursos" className={styles.footerLink}>
         ¿Problemas con el link? Ver el catálogo
       </Link>

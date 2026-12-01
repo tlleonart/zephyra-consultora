@@ -26,8 +26,9 @@
  *     (column) and re-verified at claim time; the (org, claimRequest) context
  *     travels in the invite URL and is also re-verified server-side at claim.
  *   - claimSeat is IDEMPOTENT: lookup-before-insert on claimRequestId via
- *     lmsSeats.by_claim_request. A replayed claim returns the existing seat +
- *     enrollment and mints NOTHING new.
+ *     lmsSeats.by_claim_request. A replayed claim that presents the same invite
+ *     inside the retry window returns the existing seat + enrollment and mints
+ *     NOTHING new.
  *   - Balance invariant (availableSeats + claimedSeats ≤ totalSeats) is held
  *     transactionally on every claim/release.
  *   - Release is a STATUS change (claimed → released, seat returns to the pool),
@@ -49,7 +50,7 @@
 
 import { mutation, query } from "../_generated/server";
 import type { MutationCtx, QueryCtx } from "../_generated/server";
-import { v } from "convex/values";
+import { ConvexError, v } from "convex/values";
 import type { Id, Doc } from "../_generated/dataModel";
 import { AuthError, requireServerSecret } from "../model/auth";
 import { hashOpaqueToken } from "../model/passwords";
@@ -72,6 +73,10 @@ const INVITE_PURPOSE = "seat_invite" as const;
 // longer than the 30-min self-activation token (a manager-initiated invite is a
 // different UX than a self-serve sign-up).
 const INVITE_TTL_MS = 7 * 24 * 60 * 60 * 1000;
+
+// How long after being used an invite can still repeat its claim (a network
+// retry or a page reload). Inclusive. Past it, the learner signs in as usual.
+const CLAIM_RETRY_WINDOW_MS = 10 * 60 * 1000;
 
 const RAW_TOKEN_BYTES = 32;
 
@@ -110,6 +115,69 @@ async function countAvailableSeats(
     )
     .collect();
   return rows.length;
+}
+
+/**
+ * A claim that already happened: returns it, without writing, to the learner
+ * who made it. Every other case gets the same error, so the reply never tells
+ * which check failed. The error carries a code because production replaces the
+ * text of the others.
+ */
+async function replayClaim(
+  ctx: QueryCtx,
+  seat: Doc<"lmsSeats">,
+  args: {
+    token: string;
+    organizationId: Id<"lmsOrganizations">;
+    seatPackId: Id<"lmsSeatPacks">;
+    employeeEmail: string;
+  }
+) {
+  const email = normalizeEmail(args.employeeEmail);
+  const tokenHash = await hashOpaqueToken(args.token);
+  const [pack, invite, enrollment] = await Promise.all([
+    ctx.db.get(args.seatPackId),
+    ctx.db
+      .query("lmsMagicLinkTokens")
+      .withIndex("by_token", (q) => q.eq("tokenHash", tokenHash))
+      .first(),
+    // One enrollment per claimed seat (by_seat).
+    ctx.db
+      .query("lmsEnrollments")
+      .withIndex("by_seat", (q) => q.eq("seatId", seat._id))
+      .first(),
+  ]);
+  const learner = enrollment && (await ctx.db.get(enrollment.learnerId));
+
+  const isSeatOfPack =
+    pack?.organizationId === args.organizationId &&
+    seat.seatPackId === args.seatPackId;
+  const isRecentInvite =
+    invite?.purpose === INVITE_PURPOSE &&
+    invite.seatPackId === args.seatPackId &&
+    invite.email === email &&
+    invite.usedAt !== undefined &&
+    Date.now() - invite.usedAt <= CLAIM_RETRY_WINDOW_MS;
+
+  if (
+    !isSeatOfPack ||
+    !isRecentInvite ||
+    !enrollment ||
+    !learner ||
+    learner.deletedAt ||
+    learner.email !== email ||
+    seat.status !== "claimed" ||
+    seat.claimedBy !== learner._id
+  ) {
+    throw new ConvexError({ code: "CLAIM_RETRY_REJECTED" });
+  }
+
+  return {
+    seatId: seat._id,
+    enrollmentId: enrollment._id,
+    learnerId: learner._id,
+    alreadyClaimed: true as const,
+  };
 }
 
 // ============================================================================
@@ -241,8 +309,9 @@ export const requestSeatInvite = mutation({
 //      consumeMagicLink would create an "individual" customer; an invited
 //      employee must become an "org_learner" bound to the org.
 //   2. IDEMPOTENCY: looks up lmsSeats.by_claim_request for claimRequestId BEFORE
-//      any insert. A replayed claim (token already burned, but same
-//      claimRequestId) returns the existing seat + enrollment, minting nothing.
+//      any insert. A replayed claim (same claimRequestId and same invite, used
+//      at most CLAIM_RETRY_WINDOW_MS ago) returns the existing seat +
+//      enrollment, minting nothing. See replayClaim.
 //   3. Pre-checks: the pack has an available seat; the learner has no existing
 //      ACTIVE enrollment for the course (by_learner_course_status).
 //   4. Single transaction: pick an available seat (by_seatpack_status), set it
@@ -255,8 +324,8 @@ export const requestSeatInvite = mutation({
 // NOTE on token burn vs idempotency: the token is single-use, so a true network
 // retry that re-sends the SAME token after a committed claim would see usedAt
 // set. To keep the claim idempotent for the org flow we therefore key the
-// replay guard on claimRequestId FIRST (step 2, before touching the token): a
-// replay short-circuits to the existing enrollment without needing a live token.
+// replay guard on claimRequestId FIRST (step 2, before burning the token): a
+// replay returns the existing enrollment if it presents the invite it used.
 export const claimSeat = mutation({
   args: {
     token: v.string(),
@@ -266,13 +335,7 @@ export const claimSeat = mutation({
     employeeEmail: v.string(),
   },
   handler: async (ctx, args) => {
-    const pack = await ctx.db.get(args.seatPackId);
-    if (!pack || pack.organizationId !== args.organizationId) {
-      throw new AuthError("invitación inválida");
-    }
-    const email = normalizeEmail(args.employeeEmail);
-
-    // --- (2) IDEMPOTENCY: replay short-circuit on claimRequestId -------------
+    // --- (2) IDEMPOTENCY: replay on claimRequestId ---------------------------
     // Done BEFORE consuming the token so a network retry (token already burned)
     // still returns the existing claim rather than failing on a used token.
     const existingSeat = await ctx.db
@@ -282,24 +345,14 @@ export const claimSeat = mutation({
       )
       .first();
     if (existingSeat) {
-      // The seat is already claimed under this request id. Return the existing
-      // enrollment (one-per-seat via by_seat). No new seat, no new enrollment.
-      const enrollment = await ctx.db
-        .query("lmsEnrollments")
-        .withIndex("by_seat", (q) => q.eq("seatId", existingSeat._id))
-        .first();
-      if (!enrollment) {
-        // Defensive: a claimed seat without its enrollment is a torn write that
-        // cannot happen inside one transaction; surface rather than mint a 2nd.
-        throw new AuthError("estado de claim inconsistente");
-      }
-      return {
-        seatId: existingSeat._id,
-        enrollmentId: enrollment._id,
-        learnerId: enrollment.learnerId,
-        alreadyClaimed: true as const,
-      };
+      return await replayClaim(ctx, existingSeat, args);
     }
+
+    const pack = await ctx.db.get(args.seatPackId);
+    if (!pack || pack.organizationId !== args.organizationId) {
+      throw new AuthError("invitación inválida");
+    }
+    const email = normalizeEmail(args.employeeEmail);
 
     // --- (1) verify + burn the invite token (proof of email control) ---------
     const tokenHash = await hashOpaqueToken(args.token);

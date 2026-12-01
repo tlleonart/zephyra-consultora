@@ -383,8 +383,8 @@ describe("claimSeat — claim → enrollment", () => {
       seatPackId: "pack-1",
       employeeEmail: "employee@acme.com",
     });
-    // The token is now burned; the replay short-circuits on claimRequestId
-    // BEFORE the token check, so it returns the existing enrollment.
+    // The token is now burned; the replay presents the same invite inside the
+    // retry window, so it returns the existing enrollment.
     const second = await claimHandler(db_ctx(db), {
       token: rawToken,
       claimRequestId: "claim-replay",
