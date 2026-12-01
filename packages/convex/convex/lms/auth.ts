@@ -307,15 +307,18 @@ export const consumeMagicLink = mutation({
 // ============================================================================
 //
 // Called by the C03 server action AFTER it has verified the
-// `session-learner` cookie and extracted the learner identity. The arg
-// `learnerId` is therefore trusted; this mutation does NOT re-verify cookie
-// identity (Convex mutations cannot read cookies).
+// `session-learner` cookie and extracted the learner identity. Convex
+// mutations cannot read cookies, so `learnerId` is trusted only from a caller
+// holding SERVER_ACTION_SECRET; checked before anything else.
 export const setLearnerPassword = mutation({
   args: {
+    serverSecret: v.string(),
     learnerId: v.id("lmsCustomers"),
     password: v.string(),
   },
   handler: async (ctx, args) => {
+    await requireServerSecret(args.serverSecret);
+
     const customer = await ctx.db.get(args.learnerId);
     if (!customer || customer.deletedAt) {
       throw new AuthError("learner no encontrado");

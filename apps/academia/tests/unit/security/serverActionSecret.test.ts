@@ -166,12 +166,13 @@ describe('SERVER_ACTION_SECRET never reaches client code', () => {
     fs.readFileSync(f, 'utf8').includes('SERVER_ACTION_SECRET')
   );
 
-  it('is read by exactly the three token-requesting actions', () => {
+  it('is read by exactly the listed actions', () => {
     const rel = readers
       .map((f) => path.relative(SRC, f).split(path.sep).join('/'))
       .sort();
     expect(rel).toEqual([
       'features/auth-learner/actions/request-magic-link.ts',
+      'features/auth-learner/actions/set-password.ts',
       'features/org-signup/actions/request-org-signup.ts',
       'features/seats/actions/request-seat-invite.ts',
     ]);
