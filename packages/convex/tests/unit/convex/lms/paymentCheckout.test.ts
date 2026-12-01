@@ -15,6 +15,7 @@ import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
 vi.mock("../../../../convex/_generated/api", () => ({
   internal: {
     lms: {
+      auth: { getLearnerById: { __name: "getLearnerById" } },
       courses: { getCourseForCheckout: { __name: "getCourseForCheckout" } },
       payment: {
         orders: {
@@ -29,7 +30,6 @@ vi.mock("../../../../convex/_generated/api", () => ({
   },
   api: {
     lms: {
-      auth: { getLearnerById: { __name: "getLearnerById" } },
       enrollments: { getMyEnrollment: { __name: "getMyEnrollment" } },
     },
   },

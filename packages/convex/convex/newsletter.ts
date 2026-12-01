@@ -1,4 +1,4 @@
-import { mutation, query } from "./_generated/server";
+import { internalMutation, mutation, query } from "./_generated/server";
 import { v } from "convex/values";
 
 // ============================================
@@ -77,7 +77,7 @@ export const exportActiveEmails = query({
 // MUTATIONS
 // ============================================
 
-export const subscribe = mutation({
+export const subscribe = internalMutation({
   args: {
     email: v.string(),
   },

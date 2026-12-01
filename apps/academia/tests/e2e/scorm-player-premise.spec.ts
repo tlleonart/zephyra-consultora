@@ -49,6 +49,9 @@
  *   1. `.env.local` in apps/academia with NEXT_PUBLIC_CONVEX_URL pointing at the
  *      dev deploy that holds the seeded course + the learner's ACTIVE enrollment
  *      (LEARNER_JWT_SECRET too, if the deploy is not on the dev fallback key).
+ *      CONVEX_DEPLOYMENT must name that same dev deploy (`dev:...`) and the
+ *      Convex CLI must be logged in: the event log is an internal query, read
+ *      with `convex run`.
  *   2. A Next server on :3000 serving THAT deploy. Either let the config's
  *      webServer start `pnpm dev`, or start one yourself and pass
  *      PLAYWRIGHT_BASE_URL (the config then skips its own server).
@@ -72,7 +75,8 @@ import path from "node:path";
 import { test, expect, type Frame } from "@playwright/test";
 import { ConvexHttpClient } from "convex/browser";
 import { SignJWT } from "jose";
-import { api } from "@zephyra/convex/_generated/api";
+import { api, internal } from "@zephyra/convex/_generated/api";
+import { requireDevDeployment, runInternalQuery } from "./support/convexInternal";
 
 function readEnvLocal(key: string): string | undefined {
   if (process.env[key]) return process.env[key];
@@ -114,6 +118,9 @@ test.describe("SCORM player premise (local-only: needs dev Convex + a server)", 
     context,
   }) => {
     test.setTimeout(180_000);
+    // First, because the run below writes progress: if the event log cannot be
+    // read from the deployment the app uses, fail before opening the player.
+    const deployment = requireDevDeployment(CONVEX_URL, readEnvLocal("CONVEX_DEPLOYMENT"));
     const convex = new ConvexHttpClient(CONVEX_URL);
 
     const cookie = await new SignJWT({
@@ -236,10 +243,11 @@ test.describe("SCORM player premise (local-only: needs dev Convex + a server)", 
       "scoStates must carry per-SCO state after the dwell loop"
     ).toBeGreaterThanOrEqual(1);
 
-    const allEvents = (await convex.query(api.lms.scormEvents.listByEnrollment, {
+    // Internal query: read through the Convex CLI (see support/convexInternal.ts).
+    const allEvents = runInternalQuery(deployment, internal.lms.scormEvents.listByEnrollment, {
       learnerId: LEARNER_ID as never,
       enrollmentId: enrollment!._id as never,
-    })) as Array<{ element: string; value: string; timestamp: number; commitId?: string }>;
+    }) as Array<{ element: string; value: string; timestamp: number; commitId?: string }>;
     const events = allEvents.filter((e) => e.timestamp >= runStart);
     expect(
       events.length,

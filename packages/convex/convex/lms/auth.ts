@@ -25,7 +25,7 @@
  * hash-wasm). NEVER add `"use node"` to this file.
  */
 
-import { mutation, query } from "../_generated/server";
+import { internalQuery, mutation } from "../_generated/server";
 import { v } from "convex/values";
 import {
   hashPassword,
@@ -405,7 +405,7 @@ export const signInLearnerWithPassword = mutation({
 // Used by the C03 server action to refresh the cookie payload on each
 // request (avoids stale `activatedAt` / `type` in the JWT). Strips
 // `passwordHash` so the cookie minter never even sees it in scope.
-export const getLearnerById = query({
+export const getLearnerById = internalQuery({
   args: { learnerId: v.id("lmsCustomers") },
   handler: async (ctx, args) => {
     const customer = await ctx.db.get(args.learnerId);

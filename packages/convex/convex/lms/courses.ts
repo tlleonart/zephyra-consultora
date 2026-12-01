@@ -17,7 +17,7 @@ import {
   query,
   QueryCtx,
 } from "../_generated/server";
-import { api, internal } from "../_generated/api";
+import { internal } from "../_generated/api";
 import { v } from "convex/values";
 import { Id } from "../_generated/dataModel";
 import { AuthError, requireAuth, requireRole } from "../model/auth";
@@ -159,7 +159,7 @@ export const getBySlugAdmin = query({
 });
 
 // Admin-only: returns full row regardless of status.
-export const getById = query({
+export const getById = internalQuery({
   args: { userId: v.id("adminUsers"), id: v.id("lmsCourses") },
   handler: async (ctx, args) => {
     await requireAuth(ctx, args.userId);
@@ -308,10 +308,10 @@ export const ingestScormPackage = action({
     archivedPriorCount: number;
   }> => {
     // Admin-only ingest. Actions have no ctx.db, so the gate runs via
-    // runQuery against the existing public getCurrentUser query (same logic
+    // runQuery against the existing internal getCurrentUser query (same logic
     // requireAuth/requireRole would apply if this were a mutation: user must
     // exist, be active, not soft-deleted, and have role admin or superadmin).
-    const user = await ctx.runQuery(api.adminUsers.getCurrentUser, {
+    const user = await ctx.runQuery(internal.adminUsers.getCurrentUser, {
       userId: args.userId,
     });
     if (!user) {

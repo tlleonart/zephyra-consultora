@@ -1,4 +1,4 @@
-import { mutation } from "./_generated/server";
+import { internalMutation } from "./_generated/server";
 
 // Client/Alliance website URLs from the legacy project
 const CLIENT_URLS: Record<string, string> = {
@@ -14,7 +14,7 @@ const ALLIANCE_URLS: Record<string, string> = {
   "Crowe": "https://www.crowe.com/",
 };
 
-export const updateClientUrls = mutation({
+export const updateClientUrls = internalMutation({
   args: {},
   handler: async (ctx) => {
     const clients = await ctx.db.query("clients").collect();
@@ -32,7 +32,7 @@ export const updateClientUrls = mutation({
   },
 });
 
-export const updateAllianceUrls = mutation({
+export const updateAllianceUrls = internalMutation({
   args: {},
   handler: async (ctx) => {
     const alliances = await ctx.db.query("alliances").collect();
@@ -50,7 +50,7 @@ export const updateAllianceUrls = mutation({
   },
 });
 
-export const updateAllUrls = mutation({
+export const updateAllUrls = internalMutation({
   args: {},
   handler: async (ctx) => {
     // Update clients

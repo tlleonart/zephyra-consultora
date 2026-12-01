@@ -1,4 +1,4 @@
-import { mutation, query, internalMutation } from "./_generated/server";
+import { mutation, query, internalMutation, internalQuery } from "./_generated/server";
 import { v } from "convex/values";
 import { Doc } from "./_generated/dataModel";
 import { requireRole, AuthError, requireServerSecret } from "./model/auth";
@@ -21,7 +21,7 @@ function stripPasswordHash(user: Doc<"adminUsers">): Omit<Doc<"adminUsers">, "pa
 // QUERIES
 // ============================================
 
-export const getCurrentUser = query({
+export const getCurrentUser = internalQuery({
   args: { userId: v.optional(v.id("adminUsers")) },
   handler: async (ctx, args) => {
     if (!args.userId) return null;

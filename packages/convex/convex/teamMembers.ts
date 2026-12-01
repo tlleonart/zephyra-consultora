@@ -1,4 +1,4 @@
-import { mutation, query } from "./_generated/server";
+import { internalQuery, mutation, query } from "./_generated/server";
 import { v } from "convex/values";
 
 // ============================================
@@ -67,7 +67,7 @@ export const getById = query({
   },
 });
 
-export const canDelete = query({
+export const canDelete = internalQuery({
   args: { id: v.id("teamMembers") },
   handler: async (ctx, args) => {
     // Check if member has any blog posts
