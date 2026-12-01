@@ -43,8 +43,8 @@
  *   1. `npm run dev` is launched automatically by playwright.config webServer.
  *   2. Convex dev deployment `dev:exuberant-corgi-88` is reachable; the
  *      `NEXT_PUBLIC_CONVEX_URL` env var must point at it (set in .env.local).
- *   3. Admin creds: `martinaafay@gmail.com / 12345678` (lazy-rehash path
- *      works post-B01) OR override via E2E_ADMIN_EMAIL/E2E_ADMIN_PASSWORD.
+ *   3. Admin account in E2E_ADMIN_EMAIL and E2E_ADMIN_PASSWORD (both required;
+ *      there are no defaults).
  *   4. Fixture present at specs/008-zephyra-lms-foundation/fixtures/
  *      scorm12_diversidad_equidad_e_inclusion.zip (29 MB, kept out of node
  *      transit; referenced by absolute path).
@@ -76,11 +76,25 @@ if (!fs.existsSync(FIXTURE)) {
   );
 }
 
-const ADMIN_EMAIL = process.env.E2E_ADMIN_EMAIL ?? "martinaafay@gmail.com";
-const ADMIN_PASSWORD = process.env.E2E_ADMIN_PASSWORD ?? "12345678";
+/**
+ * The admin account comes only from the environment. Without it the test fails
+ * here, before any page is opened.
+ */
+function requireAdminAccount(): { email: string; password: string } {
+  const email = process.env.E2E_ADMIN_EMAIL;
+  const password = process.env.E2E_ADMIN_PASSWORD;
+  if (!email?.trim() || !password?.trim()) {
+    throw new Error(
+      "demo-loop: set E2E_ADMIN_EMAIL and E2E_ADMIN_PASSWORD before running this test."
+    );
+  }
+  return { email, password };
+}
 
 test.describe("demo loop — Sprint 0 centerpiece", () => {
   test("admin can ingest, publish, and launch a SCORM 1.2 course", async ({ page }) => {
+    const admin = requireAdminAccount();
+
     const consoleMessages: ConsoleMessage[] = [];
     page.on("console", (msg) => consoleMessages.push(msg));
 
@@ -88,8 +102,8 @@ test.describe("demo loop — Sprint 0 centerpiece", () => {
     await page.goto("/login");
     // LoginForm.tsx uses native <label htmlFor>; targeting by name= is the
     // most stable selector (labels carry Spanish text that may shift).
-    await page.locator('input[name="email"]').fill(ADMIN_EMAIL);
-    await page.locator('input[name="password"]').fill(ADMIN_PASSWORD);
+    await page.locator('input[name="email"]').fill(admin.email);
+    await page.locator('input[name="password"]').fill(admin.password);
     await page.getByRole("button", { name: /iniciar sesi[oó]n/i }).click();
     await page.waitForURL(/\/admin/, { timeout: 30_000 });
 
