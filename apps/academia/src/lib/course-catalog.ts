@@ -1,14 +1,12 @@
 /**
  * Shared card-assembly logic for the public course surfaces (`/cursos` and
- * `/`, T-06/T-07, M-HOME). Both pages fetch a list of published
- * `lmsCourses` docs and turn each one into a `CourseCardData` the same way
- * (resolve the cover URL, resolve the description, count SCOs) — this
+ * `/`, T-06/T-07, M-HOME). Both pages fetch a list of published courses
+ * and turn each one into a `CourseCardData` the same way (resolve the
+ * description, count SCOs; the cover URL already comes from Convex) — this
  * module is the single place that does it, so the two call sites cannot
  * drift the way `deriveDescription` almost did when only one of them got
  * the T-07 fix.
  */
-import type { ConvexHttpClient } from "convex/browser";
-import { api } from "@zephyra/convex/_generated/api";
 import type { Doc } from "@zephyra/convex/_generated/dataModel";
 import type { CourseCardData } from "@/components/public/CourseCard";
 import { stripHtmlToText, stripHtmlToParagraphs } from "@/lib/strip-html";
@@ -29,11 +27,11 @@ export type ScoStructure = {
   }[];
 };
 
-/** The subset of `lmsCourses` every card-assembly helper below needs. */
+/** The public course fields every card-assembly helper below needs. */
 export type PublishedCourse = Pick<
   Doc<"lmsCourses">,
-  "slug" | "title" | "description" | "scoStructure" | "coverStorageId"
->;
+  "slug" | "title" | "description" | "scoStructure"
+> & { coverUrl: string | null };
 
 /**
  * Dos textos comparables: sin tildes, sin mayúsculas, sin puntuación de
@@ -141,35 +139,13 @@ export function deriveScoCount(scoStructure: unknown): number {
   }).length;
 }
 
-async function resolveCoverUrl(
-  convex: ConvexHttpClient,
-  coverStorageId: string | undefined
-): Promise<string | null> {
-  if (!coverStorageId) return null;
-  return await convex.query(api.files.getUrl, {
-    storageId: coverStorageId as never,
-  });
-}
-
-/** One course doc -> one `CourseCardData`, cover URL included. */
-export async function toCourseCardData(
-  convex: ConvexHttpClient,
-  course: PublishedCourse
-): Promise<CourseCardData> {
-  const coverUrl = await resolveCoverUrl(convex, course.coverStorageId);
+/** One public course -> one `CourseCardData`. */
+export function toCourseCardData(course: PublishedCourse): CourseCardData {
   return {
     slug: course.slug,
     title: course.title,
     description: resolveCourseDescription(course),
     scoCount: deriveScoCount(course.scoStructure),
-    coverUrl,
+    coverUrl: course.coverUrl,
   };
-}
-
-/** A batch of course docs -> `CourseCardData[]`, in parallel — no N+1. */
-export async function toCourseCards(
-  convex: ConvexHttpClient,
-  courses: PublishedCourse[]
-): Promise<CourseCardData[]> {
-  return await Promise.all(courses.map((c) => toCourseCardData(convex, c)));
 }

@@ -160,17 +160,20 @@ const directiveOf = (source: string): string | null => {
   return m ? m[1] : null;
 };
 
+const ASSET_ROUTE = 'app/api/lms/asset/[slug]/[...path]/route.ts';
+
 describe('SERVER_ACTION_SECRET never reaches client code', () => {
   const files = walk(SRC);
   const readers = files.filter((f) =>
     fs.readFileSync(f, 'utf8').includes('SERVER_ACTION_SECRET')
   );
 
-  it('is read by exactly the listed actions', () => {
+  it('is read by exactly the listed actions and the SCORM asset route', () => {
     const rel = readers
       .map((f) => path.relative(SRC, f).split(path.sep).join('/'))
       .sort();
     expect(rel).toEqual([
+      ASSET_ROUTE,
       'features/auth-learner/actions/request-magic-link.ts',
       'features/auth-learner/actions/set-password.ts',
       'features/org-signup/actions/request-org-signup.ts',
@@ -178,9 +181,21 @@ describe('SERVER_ACTION_SECRET never reaches client code', () => {
     ]);
   });
 
-  it("every reader is a 'use server' module", () => {
+  it("every reader is a 'use server' module, or the asset route handler", () => {
     for (const f of readers) {
-      expect(directiveOf(fs.readFileSync(f, 'utf8')), f).toBe('use server');
+      // Route handlers only run on the server and take no directive.
+      const isAssetRoute = f === path.join(SRC, ASSET_ROUTE);
+      expect(directiveOf(fs.readFileSync(f, 'utf8')), f).toBe(
+        isAssetRoute ? null : 'use server'
+      );
+    }
+  });
+
+  it('no source imports the asset route handler', () => {
+    for (const f of files) {
+      expect(fs.readFileSync(f, 'utf8'), f).not.toMatch(
+        /from\s+['"][^'"]*api\/lms\/asset/
+      );
     }
   });
 

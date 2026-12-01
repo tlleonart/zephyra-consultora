@@ -4,7 +4,7 @@ import { ConvexHttpClient } from "convex/browser";
 import { api } from "@zephyra/convex/_generated/api";
 import { CourseCard } from "@/components/public/CourseCard";
 import { EmptyCoursesState } from "@/components/public/EmptyCoursesState";
-import { toCourseCards } from "@/lib/course-catalog";
+import { toCourseCardData } from "@/lib/course-catalog";
 import { btnClass } from "@zephyra/ui";
 import { LMS_TOPIC_LABELS, requireOrigin } from "@zephyra/utils";
 import styles from "./Home.module.css";
@@ -74,7 +74,7 @@ export default async function HomePage() {
   const homeCourses = [...allPublished]
     .sort((a, b) => b.updatedAt - a.updatedAt)
     .slice(0, MAX_HOME_COURSES);
-  const cards = await toCourseCards(convex, homeCourses);
+  const cards = homeCourses.map(toCourseCardData);
   const hasMoreCourses = allPublished.length > MAX_HOME_COURSES;
 
   // Chip order follows the taxonomy's canonical order (the key order in

@@ -1,8 +1,8 @@
 import { NextRequest, NextResponse } from "next/server";
 import { ConvexHttpClient } from "convex/browser";
 import { api } from "@zephyra/convex/_generated/api";
-import { Id } from "@zephyra/convex/_generated/dataModel";
 import { getLearnerSession } from "@/features/auth-learner/lib/session";
+import { logConvexFailure } from "@/lib/log-convex-failure";
 
 export const dynamic = "force-dynamic";
 
@@ -19,9 +19,9 @@ export const dynamic = "force-dynamic";
  * the player, so the provider's `getAPI()` loop finds `window.parent.API`.
  *
  * Route shape: /api/lms/asset/<courseSlug>/<relative/path/inside/package>
- * The relative path is resolved against the course's scoFiles map
- * (path -> Id<"_storage">), the bytes are streamed from Convex `_storage`, and
- * the correct Content-Type is set so HTML/JS/CSS/images/fonts all load.
+ * Convex resolves that path to the URL of one file (lms/courses:getAssetUrl),
+ * the bytes are streamed from Convex `_storage`, and the correct Content-Type
+ * is set so HTML/JS/CSS/images/fonts all load.
  *
  * ACCESS GATE (T-fe-008b). This route streams PAID course content, so it is
  * gated on a valid learner session AND an enrollment in THIS course. Session
@@ -36,17 +36,16 @@ export const dynamic = "force-dynamic";
  * redirect-to-signin response inside a SCO iframe would be a silent, confusing
  * failure). Keep it that way.
  *
- * Statuses allowed: `active` + `completed`. `expired` and "no row" are denied.
- * Gating on `enrollments.getMyEnrollment` would have been the obvious move and
- * would have been a REGRESSION: that query hard-filters `status: "active"`, so
- * every learner who already finished the course would lose access to material
- * they paid for and are entitled to revisit. We therefore compose the rule from
- * `enrollments.listMyEnrollments` (learnerId only; returns every non-expired
- * row, i.e. active + completed) and match on courseId — no new backend surface.
+ * Convex checks the enrollment and resolves the file in the same call, one per
+ * request. Statuses allowed: `active` + `completed`. Expired and "no row" are
+ * denied. Do not gate on `enrollments.getMyEnrollment`: it only accepts
+ * `active`, so every learner who already finished the course would lose access
+ * to material they paid for and are entitled to revisit.
  *
  * Denials are INFORMATION-FREE: one 401 body for "no session" and one
- * identical 404 body for course-missing / not-enrolled / asset-missing, so the
- * route cannot be used to enumerate which slugs or files exist.
+ * identical 404 body for course-missing / not-enrolled / expired /
+ * asset-missing, so the route cannot be used to enumerate which slugs or files
+ * exist.
  */
 
 // Every denial returns one of exactly two responses. Never interpolate the
@@ -64,7 +63,11 @@ const DENY_NOT_FOUND = () =>
     headers: { "Cache-Control": "no-store" },
   });
 
-const READABLE_ENROLLMENT_STATUSES = new Set(["active", "completed"]);
+const INTERNAL_ERROR = () =>
+  new NextResponse("Internal Server Error", {
+    status: 500,
+    headers: { "Cache-Control": "no-store" },
+  });
 
 const convex = new ConvexHttpClient(process.env.NEXT_PUBLIC_CONVEX_URL!);
 
@@ -113,46 +116,30 @@ export async function GET(
     return DENY_UNAUTHENTICATED();
   }
 
-  const course = await convex.query(api.lms.courses.getBySlug, { slug });
-  if (!course) {
-    return DENY_NOT_FOUND();
+  // Server-only (no NEXT_PUBLIC_), read inside the call. Unset = fail closed,
+  // before any Convex call.
+  const serverSecret = process.env.SERVER_ACTION_SECRET;
+  if (!serverSecret) {
+    console.error("SCORM asset: SERVER_ACTION_SECRET is not set");
+    return INTERNAL_ERROR();
   }
 
-  // 2. Entitlement. Identity is not access: the learner must hold a readable
-  //    enrollment in THIS course.
-  const enrollments = await convex.query(api.lms.enrollments.listMyEnrollments, {
-    learnerId: session.learnerId,
-  });
-  const isEntitled = (enrollments ?? []).some(
-    (e) => e.courseId === course._id && READABLE_ENROLLMENT_STATUSES.has(e.status)
-  );
-  if (!isEntitled) {
-    return DENY_NOT_FOUND();
+  // 2. Entitlement and file. Identity is not access: the learner must hold a
+  //    readable enrollment in THIS course.
+  let url: string | null;
+  try {
+    url = await convex.query(api.lms.courses.getAssetUrl, {
+      serverSecret,
+      learnerId: session.learnerId,
+      slug,
+      path: relPath,
+    });
+  } catch (error) {
+    logConvexFailure("SCORM asset", error);
+    return INTERNAL_ERROR();
   }
-
-  const scoFiles = (course.scoFiles ?? {}) as Record<string, Id<"_storage">>;
-
-  // Resolve the requested path against the stored file map. Try exact match,
-  // then a normalized match that tolerates "./" and redundant separators.
-  let storageId = scoFiles[relPath];
-  if (!storageId) {
-    const norm = relPath.replace(/^\.?\//, "");
-    storageId =
-      scoFiles[norm] ??
-      Object.entries(scoFiles).find(
-        ([k]) => k.replace(/^\.?\//, "") === norm
-      )?.[1];
-  }
-
-  if (!storageId) {
-    return DENY_NOT_FOUND();
-  }
-
-  const url = await convex.query(api.files.getUrl, {
-    storageId,
-  });
   if (!url) {
-    return new NextResponse("Asset storage URL unavailable", { status: 502 });
+    return DENY_NOT_FOUND();
   }
 
   const upstream = await fetch(url);
