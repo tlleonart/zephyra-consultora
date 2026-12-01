@@ -1,6 +1,7 @@
-import { mutation, query } from "./_generated/server";
+import { mutation, MutationCtx, query } from "./_generated/server";
 import { v } from "convex/values";
 import { Id } from "./_generated/dataModel";
+import { requireAuth, requireRole, requireServerSecret } from "./model/auth";
 
 type EntityType = 'blogPosts' | 'teamMembers' | 'projects' | 'services' | 'clients' | 'alliances' | 'adminUsers';
 
@@ -9,17 +10,57 @@ interface TrashItem {
   entityType: EntityType;
   name: string;
   deletedAt: number;
-  deletedBy?: string;
   deletedByName?: string;
 }
+
+// ============================================
+// ACCESS
+// ============================================
+
+// These functions are called only by the backoffice server actions: they send
+// the server secret and the account id taken from the signed session.
+
+/** Content needs an active account; panel accounts need a superadmin. */
+const requireTrashWriter = async (
+  ctx: MutationCtx,
+  args: {
+    serverSecret: string;
+    userId: Id<"adminUsers">;
+    entityType: EntityType;
+  }
+) => {
+  await requireServerSecret(args.serverSecret);
+  return requireRole(
+    ctx,
+    args.userId,
+    args.entityType === "adminUsers" ? "superadmin" : "admin"
+  );
+};
+
+/** Resolves `entityId` within `table`; the document must be in the trash. */
+const requireTrashedId = async <T extends EntityType>(
+  ctx: MutationCtx,
+  table: T,
+  entityId: string
+): Promise<Id<T>> => {
+  const id = ctx.db.normalizeId(table, entityId);
+  const doc = id && (await ctx.db.get(id));
+  if (!id || !doc || doc.deletedAt === undefined) {
+    throw new Error("El elemento no está en la papelera");
+  }
+  return id;
+};
 
 // ============================================
 // QUERIES
 // ============================================
 
 export const list = query({
-  args: {},
-  handler: async (ctx): Promise<TrashItem[]> => {
+  args: { serverSecret: v.string(), userId: v.id("adminUsers") },
+  handler: async (ctx, args): Promise<TrashItem[]> => {
+    await requireServerSecret(args.serverSecret);
+    await requireAuth(ctx, args.userId);
+
     const trashItems: TrashItem[] = [];
 
     // Fetch deleted blog posts
@@ -39,7 +80,6 @@ export const list = query({
         entityType: 'blogPosts',
         name: post.title,
         deletedAt: post.deletedAt!,
-        deletedBy: post.deletedBy,
         deletedByName,
       });
     }
@@ -61,7 +101,6 @@ export const list = query({
         entityType: 'teamMembers',
         name: member.name,
         deletedAt: member.deletedAt!,
-        deletedBy: member.deletedBy,
         deletedByName,
       });
     }
@@ -83,7 +122,6 @@ export const list = query({
         entityType: 'projects',
         name: project.title,
         deletedAt: project.deletedAt!,
-        deletedBy: project.deletedBy,
         deletedByName,
       });
     }
@@ -105,7 +143,6 @@ export const list = query({
         entityType: 'services',
         name: service.title,
         deletedAt: service.deletedAt!,
-        deletedBy: service.deletedBy,
         deletedByName,
       });
     }
@@ -127,7 +164,6 @@ export const list = query({
         entityType: 'clients',
         name: client.name,
         deletedAt: client.deletedAt!,
-        deletedBy: client.deletedBy,
         deletedByName,
       });
     }
@@ -149,7 +185,6 @@ export const list = query({
         entityType: 'alliances',
         name: alliance.name,
         deletedAt: alliance.deletedAt!,
-        deletedBy: alliance.deletedBy,
         deletedByName,
       });
     }
@@ -171,7 +206,6 @@ export const list = query({
         entityType: 'adminUsers',
         name: `${user.name} (${user.email})`,
         deletedAt: user.deletedAt!,
-        deletedBy: user.deletedBy,
         deletedByName,
       });
     }
@@ -197,33 +231,57 @@ export const restore = mutation({
       v.literal("adminUsers")
     ),
     entityId: v.string(),
+    serverSecret: v.string(),
+    userId: v.id("adminUsers"),
   },
   handler: async (ctx, args) => {
+    await requireTrashWriter(ctx, args);
+
     // Per-branch narrowing: `entityId` arrives as string from the mutation
-    // boundary, and the Convex Id brand is asserted against the table picked
-    // by `entityType` to keep ctx.db.patch type-safe.
+    // boundary and is resolved against the table picked by `entityType`.
     const restorePatch = { deletedAt: undefined, deletedBy: undefined };
     switch (args.entityType) {
       case "blogPosts":
-        await ctx.db.patch(args.entityId as Id<"blogPosts">, restorePatch);
+        await ctx.db.patch(
+          await requireTrashedId(ctx, "blogPosts", args.entityId),
+          restorePatch
+        );
         break;
       case "teamMembers":
-        await ctx.db.patch(args.entityId as Id<"teamMembers">, restorePatch);
+        await ctx.db.patch(
+          await requireTrashedId(ctx, "teamMembers", args.entityId),
+          restorePatch
+        );
         break;
       case "projects":
-        await ctx.db.patch(args.entityId as Id<"projects">, restorePatch);
+        await ctx.db.patch(
+          await requireTrashedId(ctx, "projects", args.entityId),
+          restorePatch
+        );
         break;
       case "services":
-        await ctx.db.patch(args.entityId as Id<"services">, restorePatch);
+        await ctx.db.patch(
+          await requireTrashedId(ctx, "services", args.entityId),
+          restorePatch
+        );
         break;
       case "clients":
-        await ctx.db.patch(args.entityId as Id<"clients">, restorePatch);
+        await ctx.db.patch(
+          await requireTrashedId(ctx, "clients", args.entityId),
+          restorePatch
+        );
         break;
       case "alliances":
-        await ctx.db.patch(args.entityId as Id<"alliances">, restorePatch);
+        await ctx.db.patch(
+          await requireTrashedId(ctx, "alliances", args.entityId),
+          restorePatch
+        );
         break;
       case "adminUsers":
-        await ctx.db.patch(args.entityId as Id<"adminUsers">, restorePatch);
+        await ctx.db.patch(
+          await requireTrashedId(ctx, "adminUsers", args.entityId),
+          restorePatch
+        );
         break;
     }
   },
@@ -241,20 +299,27 @@ export const permanentDelete = mutation({
       v.literal("adminUsers")
     ),
     entityId: v.string(),
+    serverSecret: v.string(),
+    userId: v.id("adminUsers"),
   },
   handler: async (ctx, args) => {
-    // Per-branch narrowing: the string `entityId` is asserted as the Convex
-    // Id branded for the table chosen by `entityType` so ctx.db.delete stays
-    // type-checked instead of falling back to `any`.
+    const actor = await requireTrashWriter(ctx, args);
+
+    // Per-branch narrowing: the string `entityId` is resolved against the
+    // table chosen by `entityType` so ctx.db.delete stays type-checked.
     switch (args.entityType) {
       case "blogPosts":
-        await ctx.db.delete(args.entityId as Id<"blogPosts">);
+        await ctx.db.delete(
+          await requireTrashedId(ctx, "blogPosts", args.entityId)
+        );
         break;
       case "teamMembers":
-        await ctx.db.delete(args.entityId as Id<"teamMembers">);
+        await ctx.db.delete(
+          await requireTrashedId(ctx, "teamMembers", args.entityId)
+        );
         break;
       case "projects": {
-        const projectId = args.entityId as Id<"projects">;
+        const projectId = await requireTrashedId(ctx, "projects", args.entityId);
         // Also delete related achievements
         const achievements = await ctx.db
           .query("projectAchievements")
@@ -267,16 +332,27 @@ export const permanentDelete = mutation({
         break;
       }
       case "services":
-        await ctx.db.delete(args.entityId as Id<"services">);
+        await ctx.db.delete(
+          await requireTrashedId(ctx, "services", args.entityId)
+        );
         break;
       case "clients":
-        await ctx.db.delete(args.entityId as Id<"clients">);
+        await ctx.db.delete(
+          await requireTrashedId(ctx, "clients", args.entityId)
+        );
         break;
       case "alliances":
-        await ctx.db.delete(args.entityId as Id<"alliances">);
+        await ctx.db.delete(
+          await requireTrashedId(ctx, "alliances", args.entityId)
+        );
         break;
       case "adminUsers":
-        await ctx.db.delete(args.entityId as Id<"adminUsers">);
+        if (ctx.db.normalizeId("adminUsers", args.entityId) === actor._id) {
+          throw new Error("No puedes eliminarte a ti mismo");
+        }
+        await ctx.db.delete(
+          await requireTrashedId(ctx, "adminUsers", args.entityId)
+        );
         break;
     }
   },

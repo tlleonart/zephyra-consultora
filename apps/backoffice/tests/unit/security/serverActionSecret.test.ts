@@ -113,9 +113,12 @@ describe('SERVER_ACTION_SECRET never reaches client code', () => {
     fs.readFileSync(f, 'utf8').includes('SERVER_ACTION_SECRET')
   );
 
-  it('is read only by the password-reset action', () => {
+  it('is read only by the password-reset and trash actions', () => {
     const rel = readers.map((f) => path.relative(SRC, f).split(path.sep).join('/'));
-    expect(rel).toEqual(['features/auth/actions/password-reset.ts']);
+    expect(rel.sort()).toEqual([
+      'features/auth/actions/password-reset.ts',
+      'features/trash/actions/trash.ts',
+    ]);
   });
 
   it("every reader is a 'use server' module", () => {

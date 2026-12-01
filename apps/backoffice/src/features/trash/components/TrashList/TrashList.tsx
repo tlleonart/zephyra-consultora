@@ -1,24 +1,19 @@
 'use client';
 
-import { useQuery, useMutation } from 'convex/react';
-import { api } from '@zephyra/convex/_generated/api';
 import { Button } from '@zephyra/ui';
 import { Card, CardHeader, CardContent } from '@zephyra/ui';
 import { ConfirmDialog } from '@zephyra/ui';
 import { useToast } from '@zephyra/ui/providers/ToastProvider';
-import { useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import {
+  deleteTrashItem,
+  listTrash,
+  restoreTrashItem,
+} from '../../actions/trash';
+import type { EntityType, TrashItem } from '../../types';
 import styles from './TrashList.module.css';
 
-type EntityType = 'blogPosts' | 'teamMembers' | 'projects' | 'services' | 'clients' | 'alliances' | 'adminUsers';
-
-interface TrashItem {
-  _id: string;
-  entityType: EntityType;
-  name: string;
-  deletedAt: number;
-  deletedBy?: string;
-  deletedByName?: string;
-}
+const LOAD_ERROR = 'Error al cargar la papelera';
 
 const ENTITY_LABELS: Record<EntityType, string> = {
   blogPosts: 'Artículos del blog',
@@ -41,22 +36,56 @@ const ENTITY_ICONS: Record<EntityType, string> = {
 };
 
 export const TrashList = () => {
-  const trashItems = useQuery(api.trash.list);
-  const restoreItem = useMutation(api.trash.restore);
-  const deleteItem = useMutation(api.trash.permanentDelete);
   const { success, error } = useToast();
+
+  const [trashItems, setTrashItems] = useState<TrashItem[]>();
+  const [loadFailed, setLoadFailed] = useState(false);
 
   const [deleteTarget, setDeleteTarget] = useState<TrashItem | null>(null);
   const [deleting, setDeleting] = useState(false);
   const [restoring, setRestoring] = useState<string | null>(null);
 
+  // Only the latest request may update the list: an older response that
+  // arrives late (or after unmounting) is ignored.
+  const latestLoad = useRef(0);
+
+  const loadItems = useCallback(async () => {
+    const load = ++latestLoad.current;
+    const result = await listTrash().catch(() => ({
+      success: false as const,
+      error: LOAD_ERROR,
+    }));
+    if (load !== latestLoad.current) return;
+
+    setLoadFailed(!result.success);
+    if (result.success) {
+      setTrashItems(result.items);
+    } else {
+      error(result.error);
+    }
+  }, [error]);
+
+  const discardPendingLoad = useCallback(() => {
+    latestLoad.current++;
+  }, []);
+
+  useEffect(() => {
+    void loadItems();
+    return discardPendingLoad;
+  }, [loadItems, discardPendingLoad]);
+
   const handleRestore = async (item: TrashItem) => {
     setRestoring(item._id);
     try {
-      await restoreItem({ entityType: item.entityType, entityId: item._id });
+      const result = await restoreTrashItem(item.entityType, item._id);
+      if (!result.success) {
+        error(result.error);
+        return;
+      }
       success(`"${item.name}" restaurado correctamente`);
-    } catch (err) {
-      error(err instanceof Error ? err.message : 'Error al restaurar');
+      await loadItems();
+    } catch {
+      error('Error al restaurar');
     } finally {
       setRestoring(null);
     }
@@ -67,11 +96,16 @@ export const TrashList = () => {
 
     setDeleting(true);
     try {
-      await deleteItem({ entityType: deleteTarget.entityType, entityId: deleteTarget._id });
+      const result = await deleteTrashItem(deleteTarget.entityType, deleteTarget._id);
+      if (!result.success) {
+        error(result.error);
+        return;
+      }
       success(`"${deleteTarget.name}" eliminado permanentemente`);
+      await loadItems();
       setDeleteTarget(null);
-    } catch (err) {
-      error(err instanceof Error ? err.message : 'Error al eliminar');
+    } catch {
+      error('Error al eliminar');
     } finally {
       setDeleting(false);
     }
@@ -120,7 +154,7 @@ export const TrashList = () => {
         <Card>
           <CardContent className={styles.emptyState}>
             <span className={`material-icons ${styles.emptyIcon}`}>delete_outline</span>
-            <p>La papelera está vacía</p>
+            <p>{loadFailed ? LOAD_ERROR : 'La papelera está vacía'}</p>
           </CardContent>
         </Card>
       ) : (
