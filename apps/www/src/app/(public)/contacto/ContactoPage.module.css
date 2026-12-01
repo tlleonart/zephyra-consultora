@@ -221,6 +221,21 @@ a.contactValue:hover {
   cursor: not-allowed;
 }
 
+/* Error State */
+.error {
+  padding: var(--spacing-sm);
+  background-color: var(--color-error-tint);
+  border: 1px solid var(--color-error);
+  border-radius: var(--radius-md);
+  color: var(--color-error);
+  font-size: 0.875rem;
+  overflow-wrap: anywhere;
+}
+
+.errorLink {
+  text-decoration: underline;
+}
+
 /* Success State */
 .success {
   text-align: center;

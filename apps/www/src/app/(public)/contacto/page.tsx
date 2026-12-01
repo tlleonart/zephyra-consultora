@@ -3,6 +3,11 @@
 import { useState } from "react";
 import styles from "./ContactoPage.module.css";
 
+// BotID's fetch wrapper waits for its challenge with no time limit. If its
+// script was blocked on a first try, a retry never settles. After this long
+// the send counts as failed.
+const SEND_TIMEOUT_MS = 30_000;
+
 export default function ContactoPage() {
   const [formState, setFormState] = useState({
     name: "",
@@ -15,6 +20,7 @@ export default function ContactoPage() {
   const [website, setWebsite] = useState("");
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [submitted, setSubmitted] = useState(false);
+  const [hasError, setHasError] = useState(false);
 
   const handleChange = (
     e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>,
@@ -28,9 +34,22 @@ export default function ContactoPage() {
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setIsSubmitting(true);
+    // Unmounts the notice, so a second failure is announced again.
+    setHasError(false);
+
+    // The wrapper ignores the signal while it waits, so the race is what ends
+    // the wait. Once aborted, the signal stops a late request from going out.
+    const controller = new AbortController();
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const timedOut = new Promise<never>((_, reject) => {
+      timer = setTimeout(() => {
+        controller.abort();
+        reject(new Error("Tiempo de espera agotado"));
+      }, SEND_TIMEOUT_MS);
+    });
 
     try {
-      const res = await fetch("/api/send-mail", {
+      const request = fetch("/api/send-mail", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
@@ -41,15 +60,20 @@ export default function ContactoPage() {
             : formState.message,
           website,
         }),
+        signal: controller.signal,
       });
+      const res = await Promise.race([request, timedOut]);
 
       if (!res.ok) throw new Error("Error al enviar");
 
       setSubmitted(true);
       setFormState({ name: "", email: "", company: "", message: "" });
     } catch {
-      alert("Hubo un error al enviar el mensaje. Por favor intentá de nuevo.");
+      // Any failure: an error response, a fetch that throws (a blocker can
+      // stop BotID's script) or the timeout. The fields keep what was typed.
+      setHasError(true);
     } finally {
+      clearTimeout(timer);
       setIsSubmitting(false);
     }
   };
@@ -258,6 +282,20 @@ export default function ContactoPage() {
                       placeholder="¿En qué podemos ayudarte?"
                     />
                   </div>
+
+                  {hasError && (
+                    <p role="alert" className={styles.error}>
+                      Hubo un error al enviar el mensaje. Por favor intentá de
+                      nuevo o escribinos a{" "}
+                      <a
+                        href="mailto:info@zephyraconsultora.com"
+                        className={styles.errorLink}
+                      >
+                        info@zephyraconsultora.com
+                      </a>
+                      .
+                    </p>
+                  )}
 
                   <button
                     type="submit"
