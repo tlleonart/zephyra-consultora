@@ -5,7 +5,6 @@
 
 // Team member name to image filename mapping
 const TEAM_IMAGE_MAP: Record<string, string> = {
-  'Martina Fay': '/images/martina.jpeg',
   'Natalia Bertinelli': '/images/natalia.jpg',
   'Camila Limansky': '/images/camila.jpeg',
   'Juana Solotar': '/images/juana.jpeg',
