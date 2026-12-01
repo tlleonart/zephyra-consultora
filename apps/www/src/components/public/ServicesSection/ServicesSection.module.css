@@ -2,7 +2,7 @@
 
 .section {
   padding: 80px 0;
-  background-color: #f0f5f2;
+  background-color: var(--color-brand-tint);
 }
 
 .container {
@@ -11,161 +11,142 @@
   padding: 0 var(--spacing-lg);
 }
 
-.header {
-  text-align: center;
-  margin-bottom: var(--spacing-2xl);
-}
-
 .title {
   font-family: var(--font-serif);
   font-size: clamp(1.75rem, 3vw, 2.5rem);
   font-weight: 600;
   color: var(--color-brand-main);
-  margin-bottom: var(--spacing-md);
+  text-align: center;
+  margin-bottom: var(--spacing-lg);
 }
 
-.description {
+.intro {
+  margin-bottom: var(--spacing-xl);
+  padding: var(--spacing-lg);
+  border-radius: var(--radius-sm);
+  background-color: var(--color-brand-main);
+  color: var(--color-bg);
   font-size: 1.125rem;
-  color: var(--color-text-secondary);
-  max-width: 600px;
-  margin: 0 auto;
+  text-align: center;
+  text-wrap: balance;
 }
 
-/* === Block List & Block === */
+/* === Blocks === */
 
 .blockList {
-  display: flex;
-  flex-direction: column;
-  gap: var(--spacing-2xl);
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--spacing-xl) var(--spacing-lg);
 }
 
+/* Each block takes two rows of .blockList, header and list. Sharing those rows
+   (subgrid) keeps both parts of the pair the same height, whatever the length
+   of the texts. Browsers without subgrid use the first declaration: the blocks
+   still end at the same height, but the headers may not line up. */
 .block {
+  display: grid;
+  grid-row: span 2;
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: auto 1fr;
+  grid-template-rows: subgrid;
+  row-gap: var(--spacing-md);
+  overflow-wrap: break-word;
+}
+
+.blockWide {
+  grid-column: 1 / -1;
+}
+
+.blockHeader {
   display: flex;
   flex-direction: column;
-  gap: 0;
-  border-radius: var(--radius-lg);
-  overflow: hidden;
-  background: #fff;
-  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.06), 0 4px 16px rgba(0, 0, 0, 0.04);
-}
-
-/* === Block Banner — full-width image with overlay === */
-
-.blockBanner {
-  position: relative;
-  width: 100%;
-  height: 300px;
-  overflow: hidden;
-}
-
-.blockImage {
-  object-fit: cover;
-}
-
-/* Dark gradient overlay for text readability */
-.blockOverlay {
-  position: absolute;
-  inset: 0;
-  background: linear-gradient(
-    to top,
-    rgba(30, 60, 46, 0.88) 0%,
-    rgba(30, 60, 46, 0.55) 50%,
-    rgba(30, 60, 46, 0.2) 100%
-  );
-  display: flex;
-  flex-direction: column;
-  justify-content: flex-end;
-  padding: var(--spacing-xl) var(--spacing-xl) var(--spacing-lg);
-}
-
-/* Placeholder when no image */
-.blockBannerPlaceholder {
-  position: relative;
-  width: 100%;
-  height: 200px;
-  overflow: hidden;
-  background: linear-gradient(135deg, #1E3C2E 0%, #2d5a43 60%, #3a7055 100%);
-  display: flex;
-  flex-direction: column;
-  justify-content: flex-end;
-  padding: var(--spacing-xl) var(--spacing-xl) var(--spacing-lg);
+  align-items: center;
+  justify-content: center;
+  gap: var(--spacing-xs);
+  padding: var(--spacing-md) var(--spacing-lg);
+  border-radius: var(--radius-sm);
+  background-color: var(--color-brand-secondary);
+  text-align: center;
 }
 
 .blockTitle {
+  max-width: 100%;
   font-family: var(--font-serif);
-  font-size: clamp(1.5rem, 2.5vw, 2rem);
+  font-size: clamp(1.25rem, 2.5vw, 1.75rem);
   font-weight: 600;
-  color: #fff;
-  margin-bottom: var(--spacing-xs);
-}
-
-.blockSubtitle {
-  font-size: 1rem;
-  color: rgba(255, 255, 255, 0.85);
-  line-height: 1.5;
-  max-width: 600px;
-}
-
-/* === Services Grid === */
-
-.servicesGrid {
-  display: grid;
-  grid-template-columns: repeat(var(--service-columns, 3), 1fr);
-  gap: var(--spacing-lg);
-  padding: var(--spacing-xl);
-}
-
-/* === Cards — original standalone style === */
-
-.card {
-  background-color: #fff;
-  border: 1px solid var(--color-border);
-  border-radius: var(--radius-lg);
-  padding: var(--spacing-xl);
-  text-align: center;
-  transition: all var(--transition-normal);
-  outline: none;
-}
-
-.card:hover {
-  border-color: var(--color-brand-main);
-  box-shadow: var(--shadow-md);
-  transform: translateY(-4px);
-}
-
-.card:focus-visible {
-  border-color: var(--color-brand-main);
-  box-shadow: var(--shadow-md);
-  transform: translateY(-4px);
-  outline: 2px solid var(--color-brand-main);
-  outline-offset: 2px;
-}
-
-.iconWrapper {
-  width: 64px;
-  height: 64px;
-  border-radius: 50%;
-  background-color: rgba(30, 60, 46, 0.1);
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  margin: 0 auto var(--spacing-md);
-}
-
-.iconWrapper .material-icons {
-  font-size: 32px;
+  line-height: 1.25;
   color: var(--color-brand-main);
 }
 
-.cardTitle {
-  font-family: var(--font-serif);
-  font-size: 1.25rem;
-  font-weight: 600;
-  color: var(--color-text);
-  margin-bottom: var(--spacing-sm);
+.blockSubtitle {
+  max-width: 100%;
+  font-size: 1rem;
+  color: var(--color-text-secondary);
 }
 
-.cardDescription {
+/* === Services === */
+
+.serviceList {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  align-content: start;
+  gap: var(--spacing-lg);
+  padding: var(--spacing-lg);
+  border: 1px solid var(--color-brand-main);
+  border-radius: var(--radius-lg);
+  background-color: var(--color-bg);
+  list-style: none;
+}
+
+.blockWide .serviceList {
+  grid-template-columns: repeat(var(--service-columns), minmax(0, 1fr));
+}
+
+.service {
+  display: flex;
+  gap: var(--spacing-md);
+}
+
+.blockWide .service:only-child {
+  grid-column: 1 / -1;
+  flex-direction: column;
+  align-items: center;
+  max-width: 600px;
+  margin: 0 auto;
+  text-align: center;
+}
+
+/* Clipped so the icon name cannot cover the text if the icon font is slow or
+   does not load. */
+.serviceIcon {
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 40px;
+  height: 40px;
+  overflow: hidden;
+  border-radius: 50%;
+  background-color: var(--color-brand-tint-soft);
+  color: var(--color-brand-main);
+}
+
+.serviceText {
+  flex: 1;
+  min-width: 0;
+  max-width: 100%;
+}
+
+.serviceTitle {
+  font-family: var(--font-serif);
+  font-size: 1.125rem;
+  font-weight: 600;
+  line-height: 1.4;
+  color: var(--color-text);
+  margin-bottom: var(--spacing-xs);
+}
+
+.serviceDescription {
   font-size: 0.9375rem;
   color: var(--color-text-secondary);
   line-height: 1.6;
@@ -178,16 +159,11 @@
   padding: var(--spacing-2xl);
 }
 
-/* === Tablet (768px-1023px) === */
+/* === Tablet (768px-1023px): the pair stays side by side === */
 
 @media (max-width: 1023px) {
-  .blockBanner,
-  .blockBannerPlaceholder {
-    height: 240px;
-  }
-
-  .servicesGrid {
-    grid-template-columns: repeat(2, 1fr);
+  .blockWide .serviceList {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 }
 
@@ -198,21 +174,14 @@
     padding: 60px 0;
   }
 
-  .blockBanner,
-  .blockBannerPlaceholder {
-    height: 200px;
-  }
-
-  .blockOverlay,
-  .blockBannerPlaceholder {
+  .intro,
+  .blockHeader,
+  .serviceList {
     padding: var(--spacing-md);
   }
 
-  .servicesGrid {
-    grid-template-columns: 1fr;
-  }
-
-  .card {
-    padding: var(--spacing-lg);
+  .blockList,
+  .blockWide .serviceList {
+    grid-template-columns: minmax(0, 1fr);
   }
 }

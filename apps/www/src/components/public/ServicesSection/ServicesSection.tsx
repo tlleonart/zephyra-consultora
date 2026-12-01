@@ -2,15 +2,27 @@
 
 import { useQuery } from "convex/react";
 import { api } from "@zephyra/convex/_generated/api";
+import { cn } from "@zephyra/utils";
 import styles from "./ServicesSection.module.css";
 import { Skeleton } from "@zephyra/ui";
-import Image from "next/image";
+
+/** Services in each block of the loading state. */
+const LOADING_BLOCKS = [2, 2, 3];
 
 function getBalancedColumns(count: number): number {
   if (count <= 3) return count;
   if (count === 4) return 2;
   return 3;
 }
+
+const listStyle = (serviceCount: number) =>
+  ({
+    "--service-columns": getBalancedColumns(serviceCount),
+  }) as React.CSSProperties;
+
+/** The first two blocks share a row. The rest, or a lone block, are full width. */
+const blockClass = (index: number, total: number) =>
+  cn(styles.block, (total === 1 || index >= 2) && styles.blockWide);
 
 export const ServicesSection = () => {
   const blocks = useQuery(api.serviceBlocks.listPublic);
@@ -20,42 +32,44 @@ export const ServicesSection = () => {
   return (
     <section id="servicios" className={styles.section}>
       <div className={styles.container}>
-        <div className={styles.header}>
-          <h2 className={styles.title}>Nuestros Servicios</h2>
-          <p className={styles.description}>
-            Diseñamos soluciones a medida para que cada organización pueda
-            integrar el impacto social y ambiental en el corazón de su
-            estrategia.
-          </p>
-        </div>
+        <h2 className={styles.title}>Nuestros Servicios</h2>
+        <p className={styles.intro}>
+          Diseñamos soluciones a medida para que cada organización pueda
+          integrar el impacto social y ambiental en el corazón de su
+          estrategia.
+        </p>
 
         {isLoading ? (
           <div className={styles.blockList}>
-            {[1, 2, 3].map((n) => (
-              <div key={n} className={styles.block}>
-                <div className={styles.blockBannerPlaceholder}>
+            {LOADING_BLOCKS.map((serviceCount, index) => (
+              <div
+                key={index}
+                className={blockClass(index, LOADING_BLOCKS.length)}
+              >
+                <div className={styles.blockHeader}>
                   <Skeleton width="50%" height={28} />
-                  <Skeleton width="70%" height={18} style={{ marginTop: 8 }} />
+                  <Skeleton width="70%" height={18} />
                 </div>
-                <div className={styles.servicesGrid}>
-                  {[1, 2, 3].map((m) => (
-                    <div key={m} className={styles.card}>
+                <div
+                  className={styles.serviceList}
+                  style={listStyle(serviceCount)}
+                >
+                  {Array.from({ length: serviceCount }, (_, n) => (
+                    <div key={n} className={styles.service}>
                       <Skeleton
-                        width={64}
-                        height={64}
+                        width={40}
+                        height={40}
                         borderRadius="50%"
-                        style={{ margin: "0 auto" }}
+                        style={{ flexShrink: 0 }}
                       />
-                      <Skeleton
-                        width="70%"
-                        height={24}
-                        style={{ margin: "16px auto 0" }}
-                      />
-                      <Skeleton
-                        width="100%"
-                        height={48}
-                        style={{ marginTop: 8 }}
-                      />
+                      <div className={styles.serviceText}>
+                        <Skeleton width="70%" height={24} />
+                        <Skeleton
+                          width="100%"
+                          height={48}
+                          style={{ marginTop: 8 }}
+                        />
+                      </div>
                     </div>
                   ))}
                 </div>
@@ -64,46 +78,41 @@ export const ServicesSection = () => {
           </div>
         ) : blocks && blocks.length > 0 ? (
           <div className={styles.blockList}>
-            {blocks.map((block) => (
-              <div key={block._id} className={styles.block}>
-                {block.imageUrl ? (
-                  <div className={styles.blockBanner}>
-                    <Image
-                      src={block.imageUrl}
-                      alt={block.title}
-                      fill
-                      className={styles.blockImage}
-                      sizes="(max-width: 768px) 100vw, 1200px"
-                    />
-                    <div className={styles.blockOverlay}>
-                      <h3 className={styles.blockTitle}>{block.title}</h3>
-                      <p className={styles.blockSubtitle}>{block.subtitle}</p>
-                    </div>
-                  </div>
-                ) : (
-                  <div className={styles.blockBannerPlaceholder}>
-                    <h3 className={styles.blockTitle}>{block.title}</h3>
+            {blocks.map((block, index) => (
+              <div key={block._id} className={blockClass(index, blocks.length)}>
+                <div className={styles.blockHeader}>
+                  <h3 className={styles.blockTitle}>{block.title}</h3>
+                  {block.subtitle && (
                     <p className={styles.blockSubtitle}>{block.subtitle}</p>
-                  </div>
-                )}
-                <div
-                  className={styles.servicesGrid}
-                  style={{ '--service-columns': getBalancedColumns(block.services.length) } as React.CSSProperties}
-                >
-                  {block.services.map((service) => (
-                    <div key={service._id} className={styles.card} tabIndex={0}>
-                      <div className={styles.iconWrapper}>
-                        <span className="material-icons">
-                          {service.iconName}
-                        </span>
-                      </div>
-                      <h4 className={styles.cardTitle}>{service.title}</h4>
-                      <p className={styles.cardDescription}>
-                        {service.description}
-                      </p>
-                    </div>
-                  ))}
+                  )}
                 </div>
+                {block.services.length > 0 && (
+                  // Safari drops the list semantics of a <ul> with no bullets
+                  // unless it has an explicit role.
+                  <ul
+                    role="list"
+                    className={styles.serviceList}
+                    style={listStyle(block.services.length)}
+                  >
+                    {block.services.map((service) => (
+                      <li key={service._id} className={styles.service}>
+                        <div className={styles.serviceIcon} aria-hidden="true">
+                          <span className="material-icons">
+                            {service.iconName}
+                          </span>
+                        </div>
+                        <div className={styles.serviceText}>
+                          <h4 className={styles.serviceTitle}>
+                            {service.title}
+                          </h4>
+                          <p className={styles.serviceDescription}>
+                            {service.description}
+                          </p>
+                        </div>
+                      </li>
+                    ))}
+                  </ul>
+                )}
               </div>
             ))}
           </div>
