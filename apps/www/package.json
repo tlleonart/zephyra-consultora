@@ -14,6 +14,7 @@
     "@zephyra/convex": "workspace:*",
     "@zephyra/ui": "workspace:*",
     "@zephyra/utils": "workspace:*",
+    "botid": "^1.5.14",
     "convex": "^1.17.4",
     "next": "^15.1.0",
     "nodemailer": "^8.0.4",

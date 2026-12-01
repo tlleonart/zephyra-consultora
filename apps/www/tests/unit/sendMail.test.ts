@@ -25,6 +25,10 @@ const sendMail = vi.fn();
 vi.mock('nodemailer', () => ({
   createTransport: () => ({ sendMail }),
 }));
+// BotID has its own suite: sendMailBotId.test.ts.
+vi.mock('botid/server', () => ({
+  checkBotId: async () => ({ isBot: false }),
+}));
 
 import { POST } from '@/app/api/send-mail/route';
 import { createIpLimiter, isValidEmail } from '@/lib/contact-guard';
