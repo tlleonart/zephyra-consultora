@@ -96,7 +96,7 @@ export default function ContactoPage() {
                   </span>
                   <div>
                     <h3 className={styles.contactLabel}>Ubicación</h3>
-                    <p className={styles.contactValue}>Argentina - España</p>
+                    <p className={styles.contactValue}>Argentina</p>
                   </div>
                 </div>
 
@@ -117,7 +117,7 @@ export default function ContactoPage() {
                 <h3 className={styles.socialTitle}>Seguinos</h3>
                 <div className={styles.socialLinks}>
                   <a
-                    href="https://www.linkedin.com/company/zephyra-consultora-social/"
+                    href="https://www.linkedin.com/company/zephyra-consultora-de-impacto/"
                     target="_blank"
                     rel="noopener noreferrer"
                     className={styles.socialLink}
