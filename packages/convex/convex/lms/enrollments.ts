@@ -22,9 +22,9 @@
  */
 
 import { internalMutation, mutation, query } from "../_generated/server";
-import { v } from "convex/values";
+import { ConvexError, v } from "convex/values";
 import { Doc } from "../_generated/dataModel";
-import { AuthError, requireAuth, requireRole } from "../model/auth";
+import { requireRole, requireServerSecret } from "../model/auth";
 import { deriveCoursePosition } from "./coursePosition";
 
 // Same normalizer as lms/auth.ts. Inlined (not imported) because the auth
@@ -35,19 +35,24 @@ const normalizeEmail = (raw: string): string => raw.trim().toLowerCase();
 // ============================================================================
 // issueEnrollment — admin gives a learner access to a course
 // ============================================================================
+//
+// Called only by the backoffice server action, which sends the server secret
+// and the account id taken from the signed session. Errors the screen explains
+// carry a code, because production replaces the text of the others.
 export const issueEnrollment = mutation({
   args: {
+    serverSecret: v.string(),
     userId: v.id("adminUsers"),
     courseId: v.id("lmsCourses"),
     learnerEmail: v.string(),
   },
   handler: async (ctx, args) => {
-    await requireAuth(ctx, args.userId);
+    await requireServerSecret(args.serverSecret);
     await requireRole(ctx, args.userId, "admin");
 
     const course = await ctx.db.get(args.courseId);
     if (!course || course.deletedAt) {
-      throw new AuthError("curso no encontrado");
+      throw new ConvexError({ code: "COURSE_NOT_FOUND" });
     }
 
     const email = normalizeEmail(args.learnerEmail);
@@ -63,9 +68,7 @@ export const issueEnrollment = mutation({
     // (PDD §7.5 + the H-2 mitigation: admins are never authors of learner
     // identity-bearing rows).
     if (!customer || customer.deletedAt) {
-      throw new AuthError(
-        "learner no encontrado — debe activar su cuenta primero"
-      );
+      throw new ConvexError({ code: "LEARNER_NOT_FOUND" });
     }
 
     // Idempotency: a double-click on "Dar acceso" must not insert a duplicate
@@ -223,8 +226,8 @@ export const listMyEnrollments = query({
 // spec daba por hecho que alcanzaba con consumirla; no alcanza. Esta query
 // joinea el curso y deriva el avance, así la pantalla hace UN viaje.
 //
-// listMyEnrollments SE QUEDA COMO ESTÁ: la consumen el proxy de assets y
-// claim-seat.ts, y esta query no la reemplaza — le agrega un vecino.
+// listMyEnrollments SE QUEDA COMO ESTÁ: la consume claim-seat.ts, y esta
+// query no la reemplaza — le agrega un vecino.
 //
 // MISMO CONTRATO DE CONFIANZA que getMyEnrollment y listMyEnrollments: NO hay
 // requireAuth acá arriba. El llamador es un server component de Next.js que

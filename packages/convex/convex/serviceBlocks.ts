@@ -1,4 +1,4 @@
-import { mutation, query } from "./_generated/server";
+import { internalMutation, mutation, query } from "./_generated/server";
 import { v } from "convex/values";
 
 // ============================================
@@ -214,7 +214,7 @@ export const remove = mutation({
   },
 });
 
-export const reorder = mutation({
+export const reorder = internalMutation({
   args: {
     orderedIds: v.array(v.id("serviceBlocks")),
   },
@@ -295,7 +295,7 @@ export const removeService = mutation({
   },
 });
 
-export const reorderServices = mutation({
+export const reorderServices = internalMutation({
   args: {
     blockId: v.id("serviceBlocks"),
     orderedServiceIds: v.array(v.id("services")),

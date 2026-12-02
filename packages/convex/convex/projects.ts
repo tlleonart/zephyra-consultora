@@ -1,4 +1,4 @@
-import { mutation, query } from "./_generated/server";
+import { internalMutation, mutation, query } from "./_generated/server";
 import { v } from "convex/values";
 
 // Helper to generate slug from title
@@ -305,7 +305,7 @@ export const update = mutation({
   },
 });
 
-export const reorder = mutation({
+export const reorder = internalMutation({
   args: {
     orderedIds: v.array(v.id("projects")),
   },

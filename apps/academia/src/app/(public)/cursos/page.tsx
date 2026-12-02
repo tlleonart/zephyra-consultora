@@ -3,7 +3,7 @@ import { ConvexHttpClient } from "convex/browser";
 import { api } from "@zephyra/convex/_generated/api";
 import { CourseCard } from "@/components/public/CourseCard";
 import { EmptyCoursesState } from "@/components/public/EmptyCoursesState";
-import { toCourseCards } from "@/lib/course-catalog";
+import { toCourseCardData } from "@/lib/course-catalog";
 import { requireOrigin } from "@zephyra/utils";
 import styles from "./CoursesPage.module.css";
 
@@ -74,8 +74,8 @@ export default async function CursosPage({
     ? await convex.query(api.lms.courses.listPublishedByTopic, { topic: tema })
     : await convex.query(api.lms.courses.listPublished, {});
 
-  // Resolve cover URLs + descriptions in a single batched pass — no N+1.
-  const cards = await toCourseCards(convex, courses);
+  // Cover URLs come resolved from Convex — no N+1.
+  const cards = courses.map(toCourseCardData);
 
   return (
     <>

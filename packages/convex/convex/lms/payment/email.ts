@@ -47,7 +47,7 @@
 "use node";
 
 import { internalAction } from "../../_generated/server";
-import { api } from "../../_generated/api";
+import { internal } from "../../_generated/api";
 import { v } from "convex/values";
 import { createTransport } from "nodemailer";
 import { Resend } from "resend";
@@ -163,7 +163,7 @@ const confirmationEmailText = (props: {
  *
  * Takes only IDs + the resolved courseSlug/courseTitle the mutation already has
  * in scope; the learner email is resolved here (the action has no ctx.db) by
- * reusing the existing api.lms.auth.getLearnerById query — which already strips
+ * reusing the existing internal.lms.auth.getLearnerById query — which already strips
  * passwordHash and returns null on missing/soft-deleted. A "use node" file may
  * only export actions, so the lookup lives in convex/lms/auth.ts (V8), not
  * here. Errors are logged and swallowed: a send failure must not surface as a
@@ -185,7 +185,7 @@ export const sendBuyerConfirmationEmail = internalAction({
   handler: async (ctx, args): Promise<void> => {
     // Resolve the learner email (action has no ctx.db). getLearnerById strips
     // passwordHash and returns null on missing/soft-deleted.
-    const learner = await ctx.runQuery(api.lms.auth.getLearnerById, {
+    const learner = await ctx.runQuery(internal.lms.auth.getLearnerById, {
       learnerId: args.learnerId,
     });
     if (!learner) {

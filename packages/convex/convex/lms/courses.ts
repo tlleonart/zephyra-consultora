@@ -17,10 +17,15 @@ import {
   query,
   QueryCtx,
 } from "../_generated/server";
-import { api, internal } from "../_generated/api";
-import { v } from "convex/values";
-import { Id } from "../_generated/dataModel";
-import { AuthError, requireAuth, requireRole } from "../model/auth";
+import { internal } from "../_generated/api";
+import { ConvexError, v } from "convex/values";
+import { Doc, Id } from "../_generated/dataModel";
+import {
+  AuthError,
+  requireAuth,
+  requireRole,
+  requireServerSecret,
+} from "../model/auth";
 import { parseScormManifest } from "./manifest";
 
 // The five topic slugs — closed taxonomy, frozen by the T-04 schema contract
@@ -57,11 +62,44 @@ async function fetchPublishedCourses(ctx: QueryCtx) {
     .collect();
 }
 
+async function findPublishedCourse(ctx: QueryCtx, slug: string) {
+  const course = await ctx.db
+    .query("lmsCourses")
+    .withIndex("by_slug", (q) => q.eq("slug", slug))
+    .first();
+  if (!course || course.deletedAt) return null;
+  if (course.status !== "published") return null;
+  return course;
+}
+
+/**
+ * The only course fields the public queries return. Written out one by one, so
+ * a new column stays private until it is added here. The package itself is
+ * read through getAssetUrl, one file at a time.
+ */
+async function toPublicCourse(ctx: QueryCtx, course: Doc<"lmsCourses">) {
+  return {
+    _id: course._id,
+    title: course.title,
+    slug: course.slug,
+    description: course.description,
+    coverUrl: course.coverStorageId
+      ? await ctx.storage.getUrl(course.coverStorageId)
+      : null,
+    scoStructure: course.scoStructure,
+    entryPoint: course.entryPoint,
+    priceUsd: course.priceUsd,
+    isPurchasable: course.isPurchasable,
+    updatedAt: course.updatedAt,
+  };
+}
+
 // PUBLIC — catalog surface; reads only status:"published"; used by /cursos
 export const listPublished = query({
   args: {},
   handler: async (ctx) => {
-    return await fetchPublishedCourses(ctx);
+    const courses = await fetchPublishedCourses(ctx);
+    return await Promise.all(courses.map((c) => toPublicCourse(ctx, c)));
   },
 });
 
@@ -83,13 +121,14 @@ export const listPublishedByTopic = query({
       return [];
     }
     const topic: TopicSlug = args.topic;
-    return await ctx.db
+    const courses = await ctx.db
       .query("lmsCourses")
       .withIndex("by_status_topic", (q) =>
         q.eq("status", "published").eq("topic", topic)
       )
       .filter((q) => q.eq(q.field("deletedAt"), undefined))
       .collect();
+    return await Promise.all(courses.map((c) => toPublicCourse(ctx, c)));
   },
 });
 
@@ -124,19 +163,74 @@ export const listAll = query({
 });
 
 // PUBLIC — slugs are URLs; only published courses are exposed; used by
-// /cursos/<slug>/player + /api/lms/asset/...
+// /cursos/<slug>, its player and /empresa/cursos/<slug>.
 // Filtering on status:"published" prevents the Sprint-0 draft leak where any
 // guessable slug returned the full course row regardless of status.
 export const getBySlug = query({
   args: { slug: v.string() },
   handler: async (ctx, args) => {
-    const course = await ctx.db
-      .query("lmsCourses")
-      .withIndex("by_slug", (q) => q.eq("slug", args.slug))
-      .first();
-    if (!course || course.deletedAt) return null;
-    if (course.status !== "published") return null;
-    return course;
+    const course = await findPublishedCourse(ctx, args.slug);
+    return course && (await toPublicCourse(ctx, course));
+  },
+});
+
+/**
+ * Resolves a package path in the stored file map: exact match first, then one
+ * that ignores a leading "./" or "/". Only the map's own keys count.
+ */
+function findScoFile(scoFiles: unknown, path: string): Id<"_storage"> | null {
+  const files = Object.entries(
+    (scoFiles ?? {}) as Record<string, Id<"_storage">>
+  ).filter(([, storageId]) => storageId);
+  const normalize = (key: string) => key.replace(/^\.?\//, "");
+  const normalized = normalize(path);
+  const match =
+    files.find(([key]) => key === path) ??
+    files.find(([key]) => key === normalized) ??
+    files.find(([key]) => normalize(key) === normalized);
+  return match?.[1] ?? null;
+}
+
+/**
+ * URL of one package file, for the SCORM asset route in academia. The route
+ * sends the server secret and the learner id from the signed session.
+ *
+ * Needs an active or completed enrollment in this course that has not expired,
+ * by status or by date. Every other case returns null, so the route answers
+ * all of them with the same 404. Resolves everything in one call: the route
+ * runs once per file.
+ */
+export const getAssetUrl = query({
+  args: {
+    serverSecret: v.string(),
+    learnerId: v.id("lmsCustomers"),
+    slug: v.string(),
+    path: v.string(),
+  },
+  handler: async (ctx, args): Promise<string | null> => {
+    await requireServerSecret(args.serverSecret);
+
+    const learner = await ctx.db.get(args.learnerId);
+    if (!learner || learner.deletedAt) return null;
+
+    const course = await findPublishedCourse(ctx, args.slug);
+    if (!course) return null;
+
+    const enrollments = await ctx.db
+      .query("lmsEnrollments")
+      .withIndex("by_learner_course_status", (q) =>
+        q.eq("learnerId", learner._id).eq("courseId", course._id)
+      )
+      .collect();
+    const canRead = enrollments.some(
+      (e) =>
+        (e.status === "active" || e.status === "completed") &&
+        (e.expiresAt === undefined || e.expiresAt > Date.now())
+    );
+    if (!canRead) return null;
+
+    const storageId = findScoFile(course.scoFiles, args.path);
+    return storageId && (await ctx.storage.getUrl(storageId));
   },
 });
 
@@ -159,7 +253,7 @@ export const getBySlugAdmin = query({
 });
 
 // Admin-only: returns full row regardless of status.
-export const getById = query({
+export const getById = internalQuery({
   args: { userId: v.id("adminUsers"), id: v.id("lmsCourses") },
   handler: async (ctx, args) => {
     await requireAuth(ctx, args.userId);
@@ -196,25 +290,28 @@ export const getCourseForCheckout = internalQuery({
   },
 });
 
-// Admin-only: set the pricing surface on a course (Sprint 2 P1.4).
+// Admin-only: set the pricing surface on a course (Sprint 2 P1.4). Called only
+// by the backoffice server action, which sends the server secret and the
+// account id taken from the signed session.
 // priceUsd must be a positive number whenever isPurchasable is true — a
 // purchasable course with no/zero price would open a $0 checkout. When
 // isPurchasable is false the price is still stored (so toggling back on
 // preserves it) but not validated as positive.
 export const updateCoursePricing = mutation({
   args: {
+    serverSecret: v.string(),
     userId: v.id("adminUsers"),
     id: v.id("lmsCourses"),
     priceUsd: v.number(),
     isPurchasable: v.boolean(),
   },
   handler: async (ctx, args) => {
-    await requireAuth(ctx, args.userId);
+    await requireServerSecret(args.serverSecret);
     await requireRole(ctx, args.userId, "admin");
 
     const course = await ctx.db.get(args.id);
     if (!course || course.deletedAt) {
-      throw new Error("Curso no encontrado");
+      throw new ConvexError({ code: "COURSE_NOT_FOUND" });
     }
     if (args.isPurchasable && !(args.priceUsd > 0)) {
       throw new Error(
@@ -308,10 +405,10 @@ export const ingestScormPackage = action({
     archivedPriorCount: number;
   }> => {
     // Admin-only ingest. Actions have no ctx.db, so the gate runs via
-    // runQuery against the existing public getCurrentUser query (same logic
+    // runQuery against the existing internal getCurrentUser query (same logic
     // requireAuth/requireRole would apply if this were a mutation: user must
     // exist, be active, not soft-deleted, and have role admin or superadmin).
-    const user = await ctx.runQuery(api.adminUsers.getCurrentUser, {
+    const user = await ctx.runQuery(internal.adminUsers.getCurrentUser, {
       userId: args.userId,
     });
     if (!user) {

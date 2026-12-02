@@ -26,7 +26,7 @@
  * call cannot patch someone else's progress.
  */
 
-import { mutation, query } from "../_generated/server";
+import { internalQuery, mutation, query } from "../_generated/server";
 import { v } from "convex/values";
 import { Doc } from "../_generated/dataModel";
 // T-be-002: extraída verbatim desde este archivo a lms/scoStructure.ts para
@@ -38,7 +38,7 @@ import { parseSuspendData } from "./suspendData";
 
 // Read the append-only event trail for an enrollment, ordered by time.
 // Same trust contract as the other learner-keyed reads in this file.
-export const listByEnrollment = query({
+export const listByEnrollment = internalQuery({
   args: {
     learnerId: v.id("lmsCustomers"),
     enrollmentId: v.id("lmsEnrollments"),

@@ -12,6 +12,7 @@ import { ImageUpload } from "@zephyra/ui";
 import { Select } from "@zephyra/ui";
 import { WysiwygEditor } from "@/features/blog/components/WysiwygEditor";
 import { useToast } from "@zephyra/ui/providers/ToastProvider";
+import { updateCoursePricing } from "@/features/lms/actions/courses";
 import {
   resolveTopicArg,
   seedTopicField,
@@ -49,7 +50,6 @@ export function CourseMetaForm({ userId, course }: CourseMetaFormProps) {
   const router = useRouter();
   const { success, error } = useToast();
   const updateCourseMeta = useMutation(api.lms.courses.updateCourseMeta);
-  const updateCoursePricing = useMutation(api.lms.courses.updateCoursePricing);
 
   const [title, setTitle] = useState(course.title);
   const [description, setDescription] = useState(course.description ?? "");
@@ -100,12 +100,14 @@ export function CourseMetaForm({ userId, course }: CourseMetaFormProps) {
         coverStorageId: coverStorageId ?? undefined,
         topic: resolveTopicArg(topic),
       });
-      await updateCoursePricing({
-        userId,
-        id: course._id,
+      const pricing = await updateCoursePricing(course._id, {
         priceUsd: parsedPrice,
         isPurchasable,
       });
+      if (!pricing.success) {
+        error(pricing.error);
+        return;
+      }
       success("Curso actualizado");
       router.push("/admin/lms");
     } catch (err) {

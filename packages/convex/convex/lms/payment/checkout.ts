@@ -39,7 +39,7 @@ export const createCheckout = action({
   },
   handler: async (ctx, args): Promise<{ redirectUrl: string }> => {
     // --- 1. Resolve the learner (email for the MP payer) --------------------
-    const learner = await ctx.runQuery(api.lms.auth.getLearnerById, {
+    const learner = await ctx.runQuery(internal.lms.auth.getLearnerById, {
       learnerId: args.learnerId,
     });
     if (!learner) {

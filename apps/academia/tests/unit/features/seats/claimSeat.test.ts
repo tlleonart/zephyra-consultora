@@ -5,7 +5,10 @@
  * enrolled course slug so the landing routes into the player; a replay surfaces
  * alreadyClaimed; a thrown error (over-claim / burned token) is surfaced.
  */
+import fs from 'node:fs';
+import path from 'node:path';
 import { describe, it, expect, beforeEach, vi } from 'vitest';
+import { ConvexError } from 'convex/values';
 
 const { mutation, query } = vi.hoisted(() => ({
   mutation: vi.fn(),
@@ -84,6 +87,53 @@ describe('claimSeat action', () => {
     expect(result.success).toBe(false);
     expect(result.error).toMatch(/no hay asientos disponibles/i);
     expect(setLearnerSessionCookie).not.toHaveBeenCalled();
+  });
+
+  it('un reintento rechazado ofrece el ingreso y no toca la sesión', async () => {
+    // El texto llega tapado en producción: solo cuenta el código.
+    mutation.mockRejectedValueOnce(
+      Object.assign(new ConvexError({ code: 'CLAIM_RETRY_REJECTED' }), {
+        message: '[Request ID: abc123] Server Error',
+      })
+    );
+    const result = await claimSeat(ARGS);
+    expect(result).toEqual({
+      success: false,
+      offerSignIn: true,
+      error:
+        'No pudimos activar tu acceso con este link. Si ya lo activaste, ingresá con tu email.',
+    });
+    expect(createLearnerSession).not.toHaveBeenCalled();
+    expect(setLearnerSessionCookie).not.toHaveBeenCalled();
+    expect(query).not.toHaveBeenCalled();
+  });
+
+  it('los demás errores quedan como estaban', async () => {
+    for (const error of [
+      new Error('[CONVEX] esta invitación ya fue usada'),
+      Object.assign(new ConvexError({ code: 'OTRO' }), {
+        message: 'esta invitación ya fue usada',
+      }),
+    ]) {
+      mutation.mockRejectedValueOnce(error);
+      expect(await claimSeat(ARGS)).toEqual({
+        success: false,
+        error: 'esta invitación ya fue usada',
+      });
+    }
+    expect(setLearnerSessionCookie).not.toHaveBeenCalled();
+  });
+
+  it('la action no borra ni lee la sesión, y la pantalla enlaza el ingreso', () => {
+    const FEATURE = path.resolve(__dirname, '../../../../src/features/seats');
+    const read = (file: string) =>
+      fs.readFileSync(path.join(FEATURE, file), 'utf8');
+    expect(read('actions/claim-seat.ts')).not.toMatch(
+      /clearLearnerSessionCookie|getLearnerSession|cookies\(/
+    );
+    expect(read('components/ClaimContent/ClaimContent.tsx')).toMatch(
+      /phase\.offerSignIn \? \(\s*<Link href="\/cursos\/auth\/signin"/
+    );
   });
 
   it('rejects an empty email before calling the backend', async () => {

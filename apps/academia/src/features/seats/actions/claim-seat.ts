@@ -1,6 +1,7 @@
 'use server';
 
 import { ConvexHttpClient } from 'convex/browser';
+import { ConvexError } from 'convex/values';
 import { api } from '@zephyra/convex/_generated/api';
 import { Id } from '@zephyra/convex/_generated/dataModel';
 import {
@@ -14,6 +15,8 @@ export interface ClaimSeatResult {
   /** Slug of the enrolled course so the landing page can open the player. */
   courseSlug?: string;
   error?: string;
+  /** The link can no longer open a session: offer the usual sign-in. */
+  offerSignIn?: boolean;
 }
 
 const convex = new ConvexHttpClient(process.env.NEXT_PUBLIC_CONVEX_URL!);
@@ -29,9 +32,12 @@ const convex = new ConvexHttpClient(process.env.NEXT_PUBLIC_CONVEX_URL!);
  * employee is routed straight into the player UX — gated on getMyEnrollment
  * exactly like a B2C learner.
  *
- * REPLAY (idempotent): a second claim with the SAME claimRequestId returns the
- * existing seat + enrollment with alreadyClaimed:true — no new seat/enrollment.
- * We still (re)mint the session so a flaky landing reload lands the learner in.
+ * REPLAY (idempotent): a second claim with the SAME claimRequestId and invite,
+ * shortly after the first, returns the existing seat + enrollment with
+ * alreadyClaimed:true — no new seat/enrollment. We still (re)mint the session so
+ * a flaky landing reload lands the learner in. Any other replay is rejected with
+ * a code: no session is minted, the current cookie stays as it is and the
+ * landing offers the usual sign-in.
  *
  * OVER-CLAIM / burned token / dedup: the mutation throws a human-readable
  * Spanish error which we surface on the landing page.
@@ -63,6 +69,17 @@ export const claimSeat = async (args: {
       employeeEmail: email,
     });
   } catch (error) {
+    if (
+      error instanceof ConvexError &&
+      error.data?.code === 'CLAIM_RETRY_REJECTED'
+    ) {
+      return {
+        success: false,
+        offerSignIn: true,
+        error:
+          'No pudimos activar tu acceso con este link. Si ya lo activaste, ingresá con tu email.',
+      };
+    }
     const message =
       error instanceof Error && error.message
         ? error.message.replace(/^\[.*?\]\s*/, '').replace(/^.*?Error:\s*/, '')

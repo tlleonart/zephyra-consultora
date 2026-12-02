@@ -1,5 +1,5 @@
-import { mutation, query, internalMutation } from "./_generated/server";
-import { v } from "convex/values";
+import { mutation, query, internalMutation, internalQuery } from "./_generated/server";
+import { ConvexError, v } from "convex/values";
 import { Doc } from "./_generated/dataModel";
 import { requireRole, AuthError, requireServerSecret } from "./model/auth";
 import {
@@ -17,11 +17,16 @@ function stripPasswordHash(user: Doc<"adminUsers">): Omit<Doc<"adminUsers">, "pa
   return safe;
 }
 
+// list, getById, create, update and remove are called only by the backoffice
+// server actions: they send the server secret and the account id taken from
+// the signed session. Errors the screen explains carry a code, because
+// production replaces the text of the others.
+
 // ============================================
 // QUERIES
 // ============================================
 
-export const getCurrentUser = query({
+export const getCurrentUser = internalQuery({
   args: { userId: v.optional(v.id("adminUsers")) },
   handler: async (ctx, args) => {
     if (!args.userId) return null;
@@ -37,8 +42,9 @@ export const getCurrentUser = query({
 });
 
 export const list = query({
-  args: { userId: v.id("adminUsers") },
+  args: { serverSecret: v.string(), userId: v.id("adminUsers") },
   handler: async (ctx, args) => {
+    await requireServerSecret(args.serverSecret);
     await requireRole(ctx, args.userId, "superadmin");
 
     const users = await ctx.db
@@ -52,8 +58,13 @@ export const list = query({
 });
 
 export const getById = query({
-  args: { userId: v.id("adminUsers"), targetId: v.id("adminUsers") },
+  args: {
+    serverSecret: v.string(),
+    userId: v.id("adminUsers"),
+    targetId: v.id("adminUsers"),
+  },
   handler: async (ctx, args) => {
+    await requireServerSecret(args.serverSecret);
     await requireRole(ctx, args.userId, "superadmin");
 
     const user = await ctx.db.get(args.targetId);
@@ -102,6 +113,7 @@ export const login = mutation({
 
 export const create = mutation({
   args: {
+    serverSecret: v.string(),
     userId: v.id("adminUsers"),
     email: v.string(),
     name: v.string(),
@@ -109,6 +121,7 @@ export const create = mutation({
     role: v.union(v.literal("superadmin"), v.literal("admin")),
   },
   handler: async (ctx, args) => {
+    await requireServerSecret(args.serverSecret);
     await requireRole(ctx, args.userId, "superadmin");
 
     const email = args.email.toLowerCase().trim();
@@ -120,7 +133,7 @@ export const create = mutation({
       .first();
 
     if (existing) {
-      throw new Error("Ya existe un usuario con este email");
+      throw new ConvexError({ code: "EMAIL_TAKEN" });
     }
 
     // Validate password
@@ -145,6 +158,7 @@ export const create = mutation({
 
 export const update = mutation({
   args: {
+    serverSecret: v.string(),
     userId: v.id("adminUsers"),
     targetId: v.id("adminUsers"),
     email: v.optional(v.string()),
@@ -154,11 +168,12 @@ export const update = mutation({
     isActive: v.optional(v.boolean()),
   },
   handler: async (ctx, args) => {
+    await requireServerSecret(args.serverSecret);
     await requireRole(ctx, args.userId, "superadmin");
 
     const user = await ctx.db.get(args.targetId);
     if (!user || user.deletedAt) {
-      throw new Error("Usuario no encontrado");
+      throw new ConvexError({ code: "USER_NOT_FOUND" });
     }
 
     // Prevent superadmin from demoting themselves
@@ -180,7 +195,7 @@ export const update = mutation({
           .withIndex("by_email", (q) => q.eq("email", email))
           .first();
         if (existing) {
-          throw new Error("Ya existe un usuario con este email");
+          throw new ConvexError({ code: "EMAIL_TAKEN" });
         }
         updates.email = email;
       }
@@ -203,10 +218,12 @@ export const update = mutation({
 
 export const remove = mutation({
   args: {
+    serverSecret: v.string(),
     userId: v.id("adminUsers"),
     targetId: v.id("adminUsers"),
   },
   handler: async (ctx, args) => {
+    await requireServerSecret(args.serverSecret);
     await requireRole(ctx, args.userId, "superadmin");
 
     // Prevent deleting yourself
@@ -216,7 +233,7 @@ export const remove = mutation({
 
     const user = await ctx.db.get(args.targetId);
     if (!user || user.deletedAt) {
-      throw new Error("Usuario no encontrado");
+      throw new ConvexError({ code: "USER_NOT_FOUND" });
     }
 
     await ctx.db.patch(args.targetId, {

@@ -1,4 +1,4 @@
-import { mutation, query } from "./_generated/server";
+import { internalMutation, internalQuery, mutation, query } from "./_generated/server";
 import { v } from "convex/values";
 
 // ============================================
@@ -31,7 +31,7 @@ export const list = query({
   },
 });
 
-export const listPublic = query({
+export const listPublic = internalQuery({
   args: {},
   handler: async (ctx) => {
     const services = await ctx.db
@@ -115,7 +115,7 @@ export const update = mutation({
   },
 });
 
-export const reorder = mutation({
+export const reorder = internalMutation({
   args: {
     orderedIds: v.array(v.id("services")),
   },

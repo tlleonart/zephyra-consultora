@@ -1,11 +1,11 @@
-import { mutation, query } from "./_generated/server";
+import { internalMutation, internalQuery } from "./_generated/server";
 import { v } from "convex/values";
 
 // ============================================
 // QUERIES
 // ============================================
 
-export const listByProject = query({
+export const listByProject = internalQuery({
   args: { projectId: v.id("projects") },
   handler: async (ctx, args) => {
     const achievements = await ctx.db
@@ -21,7 +21,7 @@ export const listByProject = query({
 // MUTATIONS
 // ============================================
 
-export const add = mutation({
+export const add = internalMutation({
   args: {
     projectId: v.id("projects"),
     description: v.string(),
@@ -46,7 +46,7 @@ export const add = mutation({
   },
 });
 
-export const update = mutation({
+export const update = internalMutation({
   args: {
     id: v.id("projectAchievements"),
     description: v.string(),
@@ -63,7 +63,7 @@ export const update = mutation({
   },
 });
 
-export const remove = mutation({
+export const remove = internalMutation({
   args: { id: v.id("projectAchievements") },
   handler: async (ctx, args) => {
     const achievement = await ctx.db.get(args.id);
@@ -75,7 +75,7 @@ export const remove = mutation({
   },
 });
 
-export const reorder = mutation({
+export const reorder = internalMutation({
   args: {
     orderedIds: v.array(v.id("projectAchievements")),
   },

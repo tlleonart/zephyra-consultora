@@ -1,50 +1,80 @@
 'use client';
 
 import Link from 'next/link';
-import { useQuery, useMutation } from 'convex/react';
-import { api } from '@zephyra/convex/_generated/api';
-import { Id } from '@zephyra/convex/_generated/dataModel';
+import type { Id } from '@zephyra/convex/_generated/dataModel';
 import { Button, btnClass } from '@zephyra/ui';
 import { Table, Column } from '@zephyra/ui';
 import { ConfirmDialog } from '@zephyra/ui';
 import { useToast } from '@zephyra/ui/providers/ToastProvider';
-import { useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { statusToggleClass } from '@/styles/statusToggle';
+import {
+  listAdminUsers,
+  removeAdminUser,
+  updateAdminUser,
+} from '../../actions/users';
+import type { AdminUser } from '../../types';
 import styles from './UserList.module.css';
 
-interface AdminUser {
-  _id: Id<'adminUsers'>;
-  name: string;
-  email: string;
-  role: 'superadmin' | 'admin';
-  isActive: boolean;
-  createdAt: number;
-  lastLoginAt?: number;
-}
+const LOAD_ERROR = 'Error al cargar los administradores';
 
 interface UserListProps {
   currentUserId: Id<'adminUsers'>;
 }
 
 export const UserList = ({ currentUserId }: UserListProps) => {
-  const users = useQuery(api.adminUsers.list, { userId: currentUserId });
-  const removeUser = useMutation(api.adminUsers.remove);
-  const updateUser = useMutation(api.adminUsers.update);
   const { success, error } = useToast();
+
+  const [users, setUsers] = useState<AdminUser[]>();
+  const [loadFailed, setLoadFailed] = useState(false);
 
   const [deleteTarget, setDeleteTarget] = useState<AdminUser | null>(null);
   const [deleting, setDeleting] = useState(false);
+
+  // Only the latest request may update the list: an older response that
+  // arrives late (or after unmounting) is ignored.
+  const latestLoad = useRef(0);
+
+  const loadUsers = useCallback(async () => {
+    const load = ++latestLoad.current;
+    const result = await listAdminUsers().catch(() => ({
+      success: false as const,
+      error: LOAD_ERROR,
+    }));
+    if (load !== latestLoad.current) return;
+
+    setLoadFailed(!result.success);
+    if (result.success) {
+      setUsers(result.users);
+    } else {
+      error(result.error);
+    }
+  }, [error]);
+
+  const discardPendingLoad = useCallback(() => {
+    latestLoad.current++;
+  }, []);
+
+  useEffect(() => {
+    void loadUsers();
+    return discardPendingLoad;
+  }, [loadUsers, discardPendingLoad]);
 
   const handleDelete = async () => {
     if (!deleteTarget) return;
 
     setDeleting(true);
     try {
-      await removeUser({ userId: currentUserId, targetId: deleteTarget._id });
+      const result = await removeAdminUser(deleteTarget._id);
+      if (!result.success) {
+        error(result.error);
+        return;
+      }
       success('Usuario eliminado correctamente');
+      await loadUsers();
       setDeleteTarget(null);
-    } catch (err) {
-      error(err instanceof Error ? err.message : 'Error al eliminar');
+    } catch {
+      error('Error al eliminar');
     } finally {
       setDeleting(false);
     }
@@ -52,14 +82,17 @@ export const UserList = ({ currentUserId }: UserListProps) => {
 
   const handleToggleActive = async (user: AdminUser) => {
     try {
-      await updateUser({
-        userId: currentUserId,
-        targetId: user._id,
+      const result = await updateAdminUser(user._id, {
         isActive: !user.isActive,
       });
+      if (!result.success) {
+        error(result.error);
+        return;
+      }
       success(user.isActive ? 'Usuario desactivado' : 'Usuario activado');
-    } catch (err) {
-      error(err instanceof Error ? err.message : 'Error al cambiar estado');
+      await loadUsers();
+    } catch {
+      error('Error al cambiar estado');
     }
   };
 
@@ -157,7 +190,7 @@ export const UserList = ({ currentUserId }: UserListProps) => {
         columns={columns}
         data={users || []}
         keyExtractor={(user) => user._id}
-        emptyMessage="No hay administradores"
+        emptyMessage={loadFailed ? LOAD_ERROR : 'No hay administradores'}
       />
 
       <ConfirmDialog

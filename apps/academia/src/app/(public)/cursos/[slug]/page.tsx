@@ -61,16 +61,7 @@ async function fetchCourseForRender(slug: string) {
   const course = await convex.query(api.lms.courses.getBySlug, { slug });
   if (!course) return null;
 
-  const maybeCoverId = (course as unknown as { coverStorageId?: string })
-    .coverStorageId;
-  let coverUrl: string | null = null;
-  if (maybeCoverId) {
-    coverUrl = await convex.query(api.files.getUrl, {
-      storageId: maybeCoverId as never,
-    });
-  }
-
-  return { course, coverUrl, convex };
+  return { course, coverUrl: course.coverUrl, convex };
 }
 
 export async function generateMetadata({

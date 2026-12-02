@@ -54,10 +54,12 @@ const consumeHandler = (consumeMagicLink as any)._handler as (
 ) => Promise<{ customer: Record<string, unknown> }>;
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
-const setPasswordHandler = (setLearnerPassword as any)._handler as (
+const rawSetPasswordHandler = (setLearnerPassword as any)._handler as (
   ctx: unknown,
   args: unknown
 ) => Promise<{ ok: true }>;
+const setPasswordHandler = (ctx: unknown, args: Record<string, unknown>) =>
+  rawSetPasswordHandler(ctx, { serverSecret: TEST_SERVER_SECRET, ...args });
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 const signInHandler = (signInLearnerWithPassword as any)._handler as (
@@ -661,6 +663,47 @@ describe("consumeMagicLink", () => {
 // ============================================================================
 
 describe("setLearnerPassword", () => {
+  it("registra exactamente serverSecret, learnerId y password, obligatorios", () => {
+    const { exportArgs } = setLearnerPassword as unknown as {
+      exportArgs: () => string;
+    };
+    expect(JSON.parse(exportArgs()).value).toEqual({
+      serverSecret: { fieldType: { type: "string" }, optional: false },
+      learnerId: {
+        fieldType: { type: "id", tableName: "lmsCustomers" },
+        optional: false,
+      },
+      password: { fieldType: { type: "string" }, optional: false },
+    });
+  });
+
+  it.each([
+    ["sin secreto", {}],
+    ["con un secreto incorrecto", { serverSecret: "otro" }],
+    ["con un secreto vacío", { serverSecret: "" }],
+  ])("rechaza %s sin leer ni escribir", async (_case, secretArgs) => {
+    const { ctx, customers } = buildCtx({
+      customers: [
+        {
+          _id: "cust-19",
+          email: "pw@y.com",
+          type: "individual",
+          createdAt: 1,
+          passwordHash: "hash-guardado",
+        },
+      ],
+    });
+    await expect(
+      rawSetPasswordHandler(ctx, {
+        learnerId: "cust-19",
+        password: "StrongPass!1",
+        ...secretArgs,
+      })
+    ).rejects.toThrow(/^no autorizado$/);
+    expect(ctx.db.get).not.toHaveBeenCalled();
+    expect(customers[0].passwordHash).toBe("hash-guardado");
+  });
+
   it("happy path hashes + patches the customer row", async () => {
     const customer: MockCustomer = {
       _id: "cust-20",

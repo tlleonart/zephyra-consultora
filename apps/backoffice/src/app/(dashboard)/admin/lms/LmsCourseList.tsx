@@ -6,6 +6,7 @@ import { useMutation, useQuery } from "convex/react";
 import { api } from "@zephyra/convex/_generated/api";
 import type { Id } from "@zephyra/convex/_generated/dataModel";
 import { btnClass } from "@zephyra/ui";
+import { issueEnrollment } from "@/features/lms/actions/courses";
 import { academiaPlayerUrl } from "@/features/lms/lib/academia-links";
 
 interface LmsCourseListProps {
@@ -65,7 +66,6 @@ function scoCountOf(course: { scoStructure?: unknown }): number {
 export function LmsCourseList({ userId }: LmsCourseListProps) {
   const courses = useQuery(api.lms.courses.listAll, { userId });
   const setStatus = useMutation(api.lms.courses.setStatus);
-  const issueEnrollment = useMutation(api.lms.enrollments.issueEnrollment);
 
   const [filter, setFilter] = useState<StatusFilter>("published");
   const [openCourseId, setOpenCourseId] = useState<Id<"lmsCourses"> | null>(
@@ -95,29 +95,29 @@ export function LmsCourseList({ userId }: LmsCourseListProps) {
     if (!email.trim()) return;
     setSubmitting(true);
     try {
-      const result = await issueEnrollment({
-        userId,
-        courseId,
-        learnerEmail: email,
-      });
+      const result = await issueEnrollment(courseId, email);
+      if (!result.success) {
+        setFeedback((f) => ({
+          ...f,
+          [courseId]: { kind: "error", message: result.error },
+        }));
+        return;
+      }
       setFeedback((f) => ({
         ...f,
         [courseId]: {
           kind: "success",
           message: result.alreadyEnrolled
-            ? `Ya tenía acceso: ${result.customer.email}`
-            : `Acceso otorgado a ${result.customer.email}`,
+            ? `Ya tenía acceso: ${result.email}`
+            : `Acceso otorgado a ${result.email}`,
         },
       }));
       setEmail("");
       setOpenCourseId(null);
-    } catch (err) {
+    } catch {
       setFeedback((f) => ({
         ...f,
-        [courseId]: {
-          kind: "error",
-          message: err instanceof Error ? err.message : "Error desconocido",
-        },
+        [courseId]: { kind: "error", message: "Error al dar acceso" },
       }));
     } finally {
       setSubmitting(false);

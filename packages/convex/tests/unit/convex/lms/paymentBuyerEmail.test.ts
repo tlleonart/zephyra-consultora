@@ -36,11 +36,10 @@ vi.mock("nodemailer", () => ({
 
 // --- generated api/internal stubs (opaque refs at runtime) ------------------
 vi.mock("../../../../convex/_generated/api", () => ({
-  api: {
-    lms: { auth: { getLearnerById: { __name: "getLearnerById" } } },
-  },
+  api: {},
   internal: {
     lms: {
+      auth: { getLearnerById: { __name: "getLearnerById" } },
       enrollments: {
         grantEnrollmentForOrder: { __name: "grantEnrollmentForOrder" },
       },
