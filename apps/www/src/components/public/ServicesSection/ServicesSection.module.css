@@ -115,7 +115,13 @@
   gap: var(--spacing-md);
 }
 
-.blockWide .service:only-child {
+/* Un servicio solo, en cualquier bloque, va centrado. En la pareja, además,
+   queda centrado en alto, para que el recuadro no tenga la mitad vacía. */
+.block:not(.blockWide) .serviceList:has(> .service:only-child) {
+  align-content: center;
+}
+
+.service:only-child {
   grid-column: 1 / -1;
   flex-direction: column;
   align-items: center;
@@ -167,19 +173,17 @@
   padding: var(--spacing-2xl);
 }
 
-/* === Tablet (768px-1023px): the pair stays side by side === */
+/* === Tablet (768px-1023px): un bloque por fila, servicios en dos columnas.
+   La pareja a mitades dejaba el bloque corto casi vacío. === */
 
 @media (max-width: 1023px) {
   .blockList {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-
-  .blockWide .serviceList {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-
-  .block:not(.blockWide) .serviceList {
     grid-template-columns: minmax(0, 1fr);
+  }
+
+  .blockWide .serviceList,
+  .block:not(.blockWide) .serviceList {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 }
 

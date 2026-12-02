@@ -162,20 +162,23 @@ describe('services in a block', () => {
     expect(render([block('a', 4)])).not.toContain('--pair-columns');
   });
 
-  it('keeps equal halves and one column for the pair on tablet', () => {
+  it('puts one block per row, with two columns of services, on tablet', () => {
     const tablet = css.split('@media (max-width: 1023px)')[1].split('@media')[0];
 
     expect(tablet).toMatch(
-      /\.blockList\s*\{[^}]*grid-template-columns:\s*repeat\(2, minmax\(0, 1fr\)\);/
+      /\.blockList\s*\{[^}]*grid-template-columns:\s*minmax\(0, 1fr\);/
     );
     expect(tablet).toMatch(
-      /\.block:not\(\.blockWide\) \.serviceList\s*\{[^}]*grid-template-columns:\s*minmax\(0, 1fr\);/
+      /\.block:not\(\.blockWide\) \.serviceList\s*\{[^}]*grid-template-columns:\s*repeat\(2, minmax\(0, 1fr\)\);/
     );
   });
 
-  it('centers a lone service only in a wide block', () => {
+  it('centers a lone service, and in the pair also vertically', () => {
     expect(css).toMatch(
-      /\.blockWide \.service:only-child\s*\{[^}]*align-items:\s*center;[^}]*text-align:\s*center;/
+      /\.block:not\(\.blockWide\) \.serviceList:has\(> \.service:only-child\)\s*\{[^}]*align-content:\s*center;/
+    );
+    expect(css).toMatch(
+      /\n\.service:only-child\s*\{[^}]*align-items:\s*center;[^}]*text-align:\s*center;/
     );
   });
 
