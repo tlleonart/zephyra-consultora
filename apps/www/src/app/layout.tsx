@@ -3,6 +3,7 @@ import type { Metadata } from 'next';
 import { DM_Sans, Playfair_Display } from 'next/font/google';
 import { ConvexProvider } from '@zephyra/ui/providers/ConvexProvider';
 import { ToastProvider } from '@zephyra/ui/providers/ToastProvider';
+import { GoogleAdsTag } from '@/components/GoogleAdsTag';
 import { DEFAULT_OG_IMAGE, SITE_DESCRIPTION, SITE_NAME, SITE_URL } from '@/lib/site';
 
 const dmSans = DM_Sans({
@@ -52,6 +53,7 @@ export default function RootLayout({
             {children}
           </ToastProvider>
         </ConvexProvider>
+        <GoogleAdsTag />
       </body>
     </html>
   );
