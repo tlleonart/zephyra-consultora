@@ -33,9 +33,12 @@
 
 /* === Blocks === */
 
+/* --pair-columns lo calcula el componente con la cantidad de servicios de los
+   dos primeros bloques (ver getPairWeight). Sin la variable, mitades iguales. */
 .blockList {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-template-columns: var(--pair-columns, repeat(2, minmax(0, 1fr)));
   gap: var(--spacing-xl) var(--spacing-lg);
 }
 
@@ -102,6 +105,11 @@
   grid-template-columns: repeat(var(--service-columns), minmax(0, 1fr));
 }
 
+/* En la pareja, el bloque más ancho reparte sus servicios en dos columnas. */
+.block:not(.blockWide) .serviceList {
+  grid-template-columns: repeat(var(--pair-list-columns, 1), minmax(0, 1fr));
+}
+
 .service {
   display: flex;
   gap: var(--spacing-md);
@@ -162,8 +170,16 @@
 /* === Tablet (768px-1023px): the pair stays side by side === */
 
 @media (max-width: 1023px) {
+  .blockList {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
   .blockWide .serviceList {
     grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .block:not(.blockWide) .serviceList {
+    grid-template-columns: minmax(0, 1fr);
   }
 }
 

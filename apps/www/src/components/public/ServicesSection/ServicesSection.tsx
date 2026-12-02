@@ -15,10 +15,32 @@ function getBalancedColumns(count: number): number {
   return 3;
 }
 
+/**
+ * Width of a block of the pair, relative to the other one. A block with three
+ * or more services takes twice the width and shows them in two columns, so a
+ * long block and a short one end at a similar height instead of leaving the
+ * short one mostly empty. Depends only on the number of services.
+ */
+function getPairWeight(count: number): number {
+  return count >= 3 ? 2 : 1;
+}
+
 const listStyle = (serviceCount: number) =>
   ({
     "--service-columns": getBalancedColumns(serviceCount),
+    "--pair-list-columns": getPairWeight(serviceCount),
   }) as React.CSSProperties;
+
+/** Column widths of the pair, from the first two blocks. */
+const blockListStyle = (serviceCounts: number[]) =>
+  (serviceCounts.length >= 2
+    ? {
+        "--pair-columns": serviceCounts
+          .slice(0, 2)
+          .map((count) => `minmax(0, ${getPairWeight(count)}fr)`)
+          .join(" "),
+      }
+    : undefined) as React.CSSProperties | undefined;
 
 /** The first two blocks share a row. The rest, or a lone block, are full width. */
 const blockClass = (index: number, total: number) =>
@@ -40,7 +62,10 @@ export const ServicesSection = () => {
         </p>
 
         {isLoading ? (
-          <div className={styles.blockList}>
+          <div
+            className={styles.blockList}
+            style={blockListStyle(LOADING_BLOCKS)}
+          >
             {LOADING_BLOCKS.map((serviceCount, index) => (
               <div
                 key={index}
@@ -77,7 +102,10 @@ export const ServicesSection = () => {
             ))}
           </div>
         ) : blocks && blocks.length > 0 ? (
-          <div className={styles.blockList}>
+          <div
+            className={styles.blockList}
+            style={blockListStyle(blocks.map((b) => b.services.length))}
+          >
             {blocks.map((block, index) => (
               <div key={block._id} className={blockClass(index, blocks.length)}>
                 <div className={styles.blockHeader}>

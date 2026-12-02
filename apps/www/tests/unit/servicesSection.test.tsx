@@ -144,6 +144,35 @@ describe('services in a block', () => {
     expect(columnsOf(html)).toEqual([columns]);
   });
 
+  it.each([
+    [[4, 1], 'minmax(0, 2fr) minmax(0, 1fr)', [2, 1]],
+    [[1, 4], 'minmax(0, 1fr) minmax(0, 2fr)', [1, 2]],
+    [[2, 2], 'minmax(0, 1fr) minmax(0, 1fr)', [1, 1]],
+    [[3, 3, 3], 'minmax(0, 2fr) minmax(0, 2fr)', [2, 2, 2]],
+  ])('sizes the pair by its services: %j', (counts, pair, listColumns) => {
+    const html = render(counts.map((n, i) => block(`b${i}`, n)));
+
+    expect(html).toContain(`--pair-columns:${pair}`);
+    expect(
+      [...html.matchAll(/--pair-list-columns:(\d+)/g)].map((m) => Number(m[1]))
+    ).toEqual(listColumns);
+  });
+
+  it('gives a lone block no pair widths', () => {
+    expect(render([block('a', 4)])).not.toContain('--pair-columns');
+  });
+
+  it('keeps equal halves and one column for the pair on tablet', () => {
+    const tablet = css.split('@media (max-width: 1023px)')[1].split('@media')[0];
+
+    expect(tablet).toMatch(
+      /\.blockList\s*\{[^}]*grid-template-columns:\s*repeat\(2, minmax\(0, 1fr\)\);/
+    );
+    expect(tablet).toMatch(
+      /\.block:not\(\.blockWide\) \.serviceList\s*\{[^}]*grid-template-columns:\s*minmax\(0, 1fr\);/
+    );
+  });
+
   it('centers a lone service only in a wide block', () => {
     expect(css).toMatch(
       /\.blockWide \.service:only-child\s*\{[^}]*align-items:\s*center;[^}]*text-align:\s*center;/
