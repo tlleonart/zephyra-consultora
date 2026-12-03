@@ -1,5 +1,5 @@
 /**
- * Services section: the layout depends only on the position of each block, and
+ * Services section, new design (staging only, see ServicesSection.tsx): the layout depends only on the position of each block, and
  * every text comes from the (mocked) Convex response.
  *
  * vitest does not process CSS Modules: any class name resolves, even one that is
@@ -15,12 +15,12 @@ import { getFunctionName } from 'convex/server';
 const useQuery = vi.hoisted(() => vi.fn());
 vi.mock('convex/react', () => ({ useQuery }));
 
-import { ServicesSection } from '@/components/public/ServicesSection';
+import { ServicesSectionNuevo as ServicesSection } from '@/components/public/ServicesSection/ServicesSectionNuevo';
 
 const css = fs.readFileSync(
   path.resolve(
     __dirname,
-    '../../src/components/public/ServicesSection/ServicesSection.module.css'
+    '../../src/components/public/ServicesSection/ServicesSectionNuevo.module.css'
   ),
   'utf8'
 );

@@ -3,7 +3,7 @@
 import { useQuery } from "convex/react";
 import { api } from "@zephyra/convex/_generated/api";
 import { cn } from "@zephyra/utils";
-import styles from "./ServicesSection.module.css";
+import styles from "./ServicesSectionNuevo.module.css";
 import { Skeleton } from "@zephyra/ui";
 
 /** Services in each block of the loading state. */
@@ -46,7 +46,7 @@ const blockListStyle = (serviceCounts: number[]) =>
 const blockClass = (index: number, total: number) =>
   cn(styles.block, (total === 1 || index >= 2) && styles.blockWide);
 
-export const ServicesSection = () => {
+export const ServicesSectionNuevo = () => {
   const blocks = useQuery(api.serviceBlocks.listPublic);
 
   const isLoading = blocks === undefined;
